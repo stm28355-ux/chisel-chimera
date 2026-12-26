@@ -14,13 +14,13 @@ setSounds({
   proof: () => { pluck(step(4), 0, 0.26); pluck(step(7), 0.09, 0.26); },
   read: () => { [0, 2, 4, 6, 7, 9, 11].forEach((q, i) => pluck(step(q), i * 0.07, 0.32)); bar(step(14), 0.55, 0.3); },
   nope: () => { pluck(step(1), 0, 0.3); pluck(step(0) / 2, 0.16, 0.34); },
-  rumble: () => { noise(0, 1.1, { f: 220, to: 90, q: 0.6, vol: 0.9, type: 'lowpass' }); for (let i = 0; i < 6; i++) noise(0.1 + i * 0.13, 0.08, { f: 1500 - i * 130, to: 400, vol: 0.32 }); },
+  rumble: () => { noise(0, 1.1, { f: 220, to: 90, q: 0.6, vol: 1.6, type: 'lowpass' }); for (let i = 0; i < 6; i++) noise(0.1 + i * 0.13, 0.08, { f: 1500 - i * 130, to: 400, vol: 0.6 }); },
   wake: () => { drum(0); drum(0.18, false, 0.35); drum(0.3); [0, 4, 7, 9, 11, 14].forEach((q, i) => bar(step(q), 0.55 + i * 0.09, 0.42)); [7, 11, 14].forEach((q) => tone(step(q), 1.12, 1.1, { type: 'triangle', vol: 0.2 })); },
   gold: () => { [7, 9, 11, 14, 16, 18, 21].forEach((q, i) => bar(step(q) * 1.0, i * 0.06, 0.3)); },
   shut: () => { noise(0, 0.7, { f: 700, to: 120, q: 0.5, vol: 0.8 }); [4, 3, 1, 0].forEach((q, i) => pluck(step(q) / 2, 0.15 + i * 0.16, 0.36)); },
   tick: () => { tone(620, 0, 0.05, { type: 'triangle', vol: 0.24, slide: 0.8 }); noise(0, 0.03, { f: 2400, vol: 0.2 }); },
-  peel: (n) => { noise(0, 0.13, { f: 700 + n * 130, to: 1300 + n * 130, q: 1.6, vol: 0.34 }); },
-  turn: () => { noise(0, 0.22, { f: 260, to: 420, q: 1.2, vol: 0.34 }); },
+  peel: (n) => { noise(0, 0.13, { f: 700 + n * 130, to: 1300 + n * 130, q: 1.6, vol: 1.1 }); },
+  turn: () => { noise(0, 0.22, { f: 260, to: 420, q: 1.2, vol: 1.1 }); },
   end: () => { drum(0); drum(0.35); [0, 4, 7, 11, 14, 18, 21].forEach((q, i) => { bar(step(q), 0.1 + i * 0.13, 0.36); pluck(step(q) / 2, 0.1 + i * 0.13, 0.2); }); [0, 4, 7, 11].forEach((q) => tone(step(q), 1.2, 2, { type: 'triangle', vol: 0.18 })); },
 });
 // 流れる節：ウードの短い歌と、間（ま）。面の時間ごとに歌がちがう。1つ歌うたびに、同じくらい休む

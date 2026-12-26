@@ -1,10 +1,11 @@
 // でたらめに押す人。押せる物・画面のどこか・引っぱり・キーをでたらめに押し、エラー・変な字（NaN・undefined）・止まるを探す。
-// 3つの大きさを同時に。node tools/monkey.mjs [秒 20] [種 1]
+// 3つの大きさを同時に。node tools/monkey.mjs [秒 20] [種 1] [始める場面 start]
 import { launch, attach, sleep } from './cdp.mjs';
 import { serve } from './serve.mjs';
 
 const sec = Number(process.argv[2] ?? 20);
 const seed0 = Number(process.argv[3] ?? 1);
+const SCENE = process.argv[4] ?? 'start';
 const server = await serve();
 const conn = await launch();
 const found = new Map();
@@ -19,7 +20,7 @@ try {
     await p.send('Runtime.enable');
     conn.on((m) => { if (m.method === 'Runtime.exceptionThrown' && (!m.sessionId || m.sessionId === p.sessionId)) note(`${W}：${(m.params.exceptionDetails.exception?.description ?? 'エラー').slice(0, 300)}`); });
     await p.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-    await p.send('Page.navigate', { url: `http://localhost:${server.address().port}/?test=start` });
+    await p.send('Page.navigate', { url: `http://localhost:${server.address().port}/?test=${SCENE}` });
     for (let i = 0; i < 200 && !(await p.evaluate('window.__ready === true').catch(() => false)); i++) await sleep(100);
     let q = seed0 * 977 + n * 131;
     const r = () => { q = (q * 48271) % 2147483647; return q / 2147483647; };
@@ -28,7 +29,7 @@ try {
     while (Date.now() - t0 < sec * 1000) {
       k++; const t = r(); const x = r() * W; const y = r() * H;
       if (t < 0.45) await p.evaluate(`(() => { const l = [...document.querySelectorAll('button:not(:disabled), [data-act]')].filter((b) => !/reset|export|import|save/.test(b.dataset.act ?? '') && b.getClientRects().length); l[Math.floor(${r()} * l.length)]?.click(); })()`, { gesture: true });
-      else if (t < 0.65) { await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); }
+      else if (t < 0.65) { const button = r() < 0.3 ? 'right' : 'left', o = { button }; await mouse('mousePressed', x, y, { ...o, buttons: button === 'right' ? 2 : 1 }); if (r() < 0.3) for (let i = 0; i < 3; i++) await p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: r() < 0.5 ? 100 : -100 }); if (r() < 0.3) await sleep(330); await mouse('mouseReleased', x, y, o); } // 右クリック・押したままのホイール・長おし
       else if (t < 0.8) { await mouse('mousePressed', x, y); for (let i = 0; i < 4; i++) await mouse('mouseMoved', r() * W, r() * H); if (r() < 0.85) await mouse('mouseReleased', x, y); }
       else { const key = KEYS[Math.floor(r() * KEYS.length)]; await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key }); }
       if (k % 15 === 0) {

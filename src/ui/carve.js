@@ -65,7 +65,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   const tile = (c, px = 56) => { const k = knows(); return `<img alt="${GLYPH[c.k]}" src="${glyphURL(c, c.k === 'n' ? INK.n : k(c.k) ? INK.read : INK.no, 112)}" width="${px}" height="${px}">`; };
   // 見ている列：広い画面では、石のすぐ右（指した高さ）に出す。せまい画面では、下の道具の間
   let my = 0, aside = null;
-  function sideRow() { if (!aside) return; const b = $('.row'), B = v.block; if (!B) return; const [X, Y, Z] = B.st.dim; let r = 0; for (const id of [0, X - 1, X * (Y - 1), X * Y - 1]) for (const z of [0, Z - 1]) r = Math.max(r, v.toScreen(B.worldOf(id + X * Y * z)).x); const x = Math.min(r + v.H * 0.075, v.W - 16 - 286 - 150); b.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(118, Math.min(v.H - 260, my - 60)))}px)`; }
+  function sideRow() { if (!aside) return; const b = $('.row'), B = v.block; if (!B) return; const [X, Y, Z] = B.st.dim; let r = 0; for (const id of [0, X - 1, X * (Y - 1), X * Y - 1]) for (const z of [0, Z - 1]) r = Math.max(r, v.toUi(B.worldOf(id + X * Y * z)).x); const x = Math.min(r + v.UH * 0.075, v.UW - 16 - 286 - 150); b.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(118, Math.min(v.UH - 260, my / v.Z - 60)))}px)`; }
   function row() {
     const b = $('.row'); if (!v.block) return; const wide = v.W >= 1240 && v.H >= 560; if (wide !== aside) { aside = wide; b.classList.toggle('aside', wide); (wide ? el : $('.slot')).append(b); b.style.transform = ''; } const S = st(); const li = hover?.li ?? get().run?.hint?.i ?? -1;
     b.classList.toggle('off', li < 0); if (!hover) my = v.H * 0.42; sideRow(); if (li < 0) { b.innerHTML = `<p class="none">石の面に合わせると、その面からおくへの列が ここに出る</p>`; b.dataset.k = ''; return; }
@@ -88,7 +88,9 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
     faces.want(R.party, crewPics); place();
   }
   const crewPics = () => { for (const m of el.querySelectorAll('.mate, .tray button[data-id]')) { const u = faces.url(m.dataset.id); const im = m.querySelector('img'); if (im.src !== u) im.src = u; } };
-  function place() { const flat = v.W < 1000 || v.H < 480 || v.W < v.H; el.classList.toggle('flat', flat); el.querySelectorAll('.mate').forEach((m, i) => { if (flat) { m.style.transform = ''; return; } const p = v.seatOf(i); if (!p) return; const q = v.toScreen(p); const x = Math.max(86, Math.min(v.W - 86, q.x)); m.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.min(v.H - 190, q.y))}px) translate(-50%, 0)`; }); }
+  // 石が、右の石碑・左の獣・下の道具にかくれないように、目の真ん中をずらす
+  function fit() { const low = v.H < 480, tall = v.W < v.H && v.W < 700, z = v.Z; v.setInset(tall ? { t: 140, b: 178 + v.H * 0.3, l: 76, r: 0 } : low ? { t: 40, b: 64, l: 92, r: 236 } : v.W < 1240 ? { t: 66, b: 104, l: 150, r: 256 } : { t: 66 * z, b: 104 * z, l: 0, r: 0 }); }
+  function place() { fit(); const flat = v.W < 1000 || v.H < 480 || v.W < v.H; el.classList.toggle('flat', flat); el.querySelectorAll('.mate').forEach((m, i) => { if (flat) { m.style.transform = ''; return; } const p = v.seatOf(i); if (!p) return; const q = v.toUi(p); const x = Math.max(86, Math.min(v.UW - 86, q.x)); m.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.min(v.UH - 190, q.y))}px) translate(-50%, 0)`; }); }
   function tray() {
     const s = get(), R = s.run; const t = $('.tray'); t.hidden = slot < 0; if (slot < 0) return; const have = G.beastsOf(s).filter((b) => b !== R.name); faces.want(have, crewPics);
     t.innerHTML = `<h3>だれを連れていく？</h3><button class="shut" data-act="tray:x" aria-label="とじる">×</button><div>${have.map((id) => `<button data-act="take:${id}" data-id="${id}" ${R.party.includes(id) ? 'data-in' : ''} style="--g:${GLAZE[id]}"><img alt="" src="${faces.url(id)}"><b>${BEAST[id]}${s.done[id]?.gold ? '<i class="star on"></i>' : ''}</b><span>${ROLE[id]}</span><small>${limitText(id, s.done[id]?.gold)}<br>この石に ${zoneOf(st(), id).length}列</small></button>`).join('')}</div>`;
@@ -181,11 +183,11 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
 
   function enter(name, { snap = false } = {}) {
     const s = get(), R = s.run; el.hidden = false; el.classList.remove('done', 'flash', 'jolt'); $('.ribbon').hidden = true; hover = press = turn = null; open = wrong = null; slot = -1; busy = false; shown = null; Q.length = 0; mode = 1; beastHot = null; $('.chain').className = 'chain off';
-    v.openStone(name, Uint8Array.from(R.cells), knows()); v.setInset({ t: v.H < 480 ? 20 : 66, b: v.H < 480 ? 60 : 104, l: 0, r: 0 }); v.go('carve', { snap, len: 1.5 }); v.setParty(R.party); countSeen(); $('.peel').dataset.k = 0; tray(); all(); note('盤', `始める:${name}:${s.seed}:${R.party.join('+')}`);
+    v.openStone(name, Uint8Array.from(R.cells), knows()); fit(); v.go('carve', { snap, len: 1.5 }); v.setParty(R.party); countSeen(); $('.peel').dataset.k = 0; tray(); all(); note('盤', `始める:${name}:${s.seed}:${R.party.join('+')}`);
   }
   return {
     el, enter, all, flush, get busy() { return busy || Q.length > 0; }, get mode() { return mode; },
-    exit() { flush(); Q.length = 0; el.hidden = true; press = hover = turn = null; v.closeStone(); v.setParty([]); v.setInset({ t: 0, b: 0 }); },
+    exit() { flush(); Q.length = 0; el.hidden = true; press = hover = turn = null; v.closeStone(); v.setParty([]); v.setInset({ t: 0, b: 0, l: 0, r: 0 }); },
     tick(dt) { if (el.hidden) return; const d = dt / 1000; qt += d; while (Q.length && Q[0].t <= qt) Q.shift().f(); if (press && press.dir < 0) { press.t += d; while (press && press.t > 0.42) { press.t -= 0.17; deeper(1); } } place(); },
     hit, guess, peel, setOpen(k) { open = k; stele(); say(); }, setSlot(i) { slot = i; tray(); },
   };

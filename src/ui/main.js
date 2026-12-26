@@ -22,8 +22,9 @@ if (!v) { app.innerHTML = '<p class="nogl">この機械では 立体の絵が出
   const get = () => s; let since = performance.now(), at = null;
   const send = (a) => { const o = s; s = G.act(s, a); if (s !== o) { runInput(a, s); save(s); rec.miss = watch(rec.miss, o, a); if (a[0] === 'hit') { addCount(rec, 'hands'); setMax(rec, 'chain', s.last.chain); } if (s.last.clear) { rec.laps.push({ name: s.run.name, hands: s.run.hands, sec: Math.round((performance.now() - since) / 1000) }); saveRecords(rec); } } return s; };
   // 獣の顔の絵（立体を小さく撮る）。できるまでは無地
-  const pics = new Map(), busy = new Set(); const BLANK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
-  const faces = { url: (n) => pics.get(n) ?? BLANK, want(ns, done) { const L = ns.filter((n) => !pics.has(n)); if (!L.length) return; Promise.all(L.map((n) => { if (!busy.has(n)) { busy.add(n); return v.portrait(n).then((u) => pics.set(n, u)); } return new Promise((r) => { const q = () => (pics.has(n) ? r() : setTimeout(q, 60)); q(); }); })).then(() => done?.()); } };
+  const pics = new Map(), busy = new Map(); const BLANK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
+  // 獣の絵：できた物から1枚ずつ出す
+  const faces = { url: (n) => pics.get(n) ?? BLANK, want(ns, done) { for (const n of ns) { if (pics.has(n)) continue; if (!busy.has(n)) busy.set(n, v.portrait(n).then((u) => { pics.set(n, u); })); if (done) busy.get(n).then(done); } } };
   const root = document.createElement('div'); root.id = 'ui'; app.append(root);
   const carve = makeCarve({ v, root, get, send, faces, tip: () => nudge(rec.miss, s)?.tell, leave: () => { const R = s.run; const first = R?.clear && s.last?.first; const from = R?.name; send(['leave']); go('map', { from: R?.clear ? from : null, first, to: from ? sideNo(from) : null }); } });
   const sideNo = (n) => (n === G.CORE ? 4 : G.SIDES.findIndex((x) => x.stones.includes(n)));
@@ -35,7 +36,7 @@ if (!v) { app.innerHTML = '<p class="nogl">この機械では 立体の絵が出
 
   function go(where, o = {}) {
     at = where; document.body.dataset.screen = where; title.hidden = where !== 'title'; if (where !== 'map') map.exit(); if (where !== 'carve') carve.exit();
-    if (where === 'title') { v.showTitle(true); v.showMap(G.ORDER.map((name) => ({ name, open: G.isOpen(s, name) || !!s.done[name], done: !!s.done[name] }))); v.setInset({ t: 0, b: 0 }); v.env.set('asa', true); music.set('asa'); v.go('title', { snap: true }); }
+    if (where === 'title') { v.showTitle(true); v.showMap(G.ORDER.map((name) => ({ name, open: G.isOpen(s, name) || !!s.done[name], done: !!s.done[name] }))); v.setInset({ t: 0, b: v.H < 480 ? 104 : 88 * v.Z }); v.env.set('asa', true); music.set('asa'); v.go('title', { snap: true }); }
     if (where === 'map') map.enter(o);
     if (where === 'carve') { since = performance.now(); music.set(v.env.id); carve.enter(s.run.name, o); music.set(v.env.id); }
   }
@@ -44,6 +45,7 @@ if (!v) { app.innerHTML = '<p class="nogl">この機械では 立体の絵が出
   document.addEventListener('pointerdown', wake, true); document.addEventListener('keydown', (e) => { wake(); if (at === 'title' && (e.key === 'Enter' || e.key === ' ') && !document.body.dataset.dialog) begin(); }, true);
   startPlaylog(); startMenu(); addEventListener('dragstart', (e) => e.preventDefault());
   let keep = 0; loop((dt) => { if (!document.hidden) { rec.playSec += dt / 1000; keep += dt; if (keep > 10000) { keep = 0; saveRecords(rec); } } carve.tick(dt * v.speed); map.tick(dt); v.tick(dt); menuTick(dt); music.tick(); });
+  if (TEST) window.__frame = () => { v.tick(16); return v.R.getContext(); };
 
   // ---- 確かめの場面 ----
   const fake = (n, { run = null, gold = [], read = true } = {}) => { // n この石を済ませた形

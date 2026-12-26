@@ -21,8 +21,9 @@ const SEAT = [[-8.5, -1.5], [-15.2, -9.2], [-8.6, -14.4], [-17.5, -19.5]]; // �
 
 const lerp = (a, b, t) => a + (b - a) * t; const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 export function makeView(canvas) {
-  const cam = new T.PerspectiveCamera(36, 1, 0.3, 1600); let W = 1, H = 1; let inset = { l: 0, r: 0, t: 0, b: 0 }; const insNow = { x: 0, y: 0 };
-  const rend = makeRenderer(canvas, { onSize: (w, h) => { W = w; H = h; cam.aspect = w / h; cam.updateProjectionMatrix(); } }); if (!rend) return null;
+  const cam = new T.PerspectiveCamera(36, 1, 0.3, 1600); let W = 1, H = 1, Z = 1; // Z：大きな画面では、板と字を画面に合わせて大きくする
+  let inset = { l: 0, r: 0, t: 0, b: 0 }; const insNow = { x: 0, y: 0 };
+  const rend = makeRenderer(canvas, { onSize: (w, h) => { W = w; H = h; Z = Math.max(1, Math.min(1.6, w / 1366, h / 680)); document.documentElement.style.setProperty('--z', Z.toFixed(3)); cam.aspect = w / h; cam.updateProjectionMatrix(); } }); if (!rend) return null;
   const R = rend.R; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap; R.toneMapping = T.NeutralToneMapping; R.toneMappingExposure = 0.92; R.outputColorSpace = T.SRGBColorSpace;
   const scene = new T.Scene(); const env = makeEnv(scene, R); const world = makeWorld(scene, env); const site = makeSite(scene); const shards = makeShards(scene);
   env.set('asa', true);
@@ -31,12 +32,12 @@ export function makeView(canvas) {
   const cur = { p: new T.Vector3(0, 30, 90), l: new T.Vector3(0, 12, 0) }; const want = { p: new T.Vector3(), l: new T.Vector3() }; let fly = 1, from = null, flyLen = 1.4; const ray = new T.Raycaster();
   const jobs = []; const later = (t, f) => jobs.push({ t, f }); let speed = 1;
   function goal() {
-    const inW = Math.max(0.35, (W - inset.l - inset.r) / W), inH = Math.max(0.4, (H - inset.t - inset.b) / H); const tan = Math.tan((cam.fov * Math.PI) / 360);
+    const inW = Math.max(0.35, (W - inset.l - inset.r) / W), inH = Math.max(0.3, (H - inset.t - inset.b) / H); const tan = Math.tan((cam.fov * Math.PI) / 360);
     if (mode === 'carve' || mode === 'wake') {
       const a = SIDE_YAW[carve.side]; const c = new T.Vector3(Math.sin(a) * SITE, 0, Math.cos(a) * SITE); const h = 4.6; const rad = 3.9; const D = Math.max(rad / (tan * inH), rad * 1.1 / (tan * cam.aspect * inW)) * (mode === 'wake' ? 1.02 : 1); const y = TABLE + h * 0.5 + 0.1; const p = mode === 'wake' ? 0.16 : carve.pitch;
       want.l.set(c.x, y, c.z); const d = Math.cos(p) * D; want.p.set(c.x + Math.sin(a) * d, y + Math.sin(p) * D, c.z + Math.cos(a) * d); focus.set(c.x, TABLE, c.z); return 12;
     }
-    if (mode === 'title') { const D = Math.max(8.6 / tan, 13.2 / (tan * cam.aspect)); want.l.set(0, 5.4, 42); want.p.set(0, 7.2, 42 + D); focus.set(0, 5, 40); return 24; }
+    if (mode === 'title') { const D = Math.max(8.6 / (tan * inH), 13.2 / (tan * cam.aspect)); want.l.set(0, 5.4, 42); want.p.set(0, 7.2, 42 + D); focus.set(0, 5, 40); return 24; }
     const D = Math.max(18.6 / (tan * inH), 20 / (tan * cam.aspect * inW)) * map.zoom; const p = map.pitch; const up = Math.max(0, Math.min(1, (p - 0.2) / 0.5)); const ly = 14.6 + up * 9 + map.lift; const D2 = D * (1 + up * 0.12); want.l.set(0, ly, 0); want.p.set(Math.sin(map.yaw) * Math.cos(p) * D2, ly + Math.sin(p) * D2, Math.cos(map.yaw) * Math.cos(p) * D2); focus.set(0, 8, 0); return 42;
   }
   function placeSite() { const a = SIDE_YAW[carve.side]; site.root.position.set(Math.sin(a) * SITE, 0, Math.cos(a) * SITE); site.root.rotation.y = a; }
@@ -52,7 +53,7 @@ export function makeView(canvas) {
   ORDER.forEach(homeOf);
   const party = []; const plinthG = new T.CylinderGeometry(1.55, 1.75, 0.8, 8), plinthM = stoneMat({ color: '#ffe4c4' }); let waking = null;
   const self = {
-    T, scene, cam, R, env, world, site, shards, map, carve, later, get mode() { return mode; }, get arrived() { return fly >= 1; }, get block() { return block; }, get W() { return W; }, get H() { return H; },
+    T, scene, cam, R, env, world, site, shards, map, carve, later, get mode() { return mode; }, get arrived() { return fly >= 1; }, get block() { return block; }, get W() { return W; }, get H() { return H; }, get Z() { return Z; }, get UW() { return W / Z; }, get UH() { return H / Z; },
     setInset(o) { inset = { ...inset, ...o }; }, setSpeed(v) { speed = v; }, get speed() { return speed; },
     go(m, { snap = false, len = 1.5 } = {}) { if (m === mode && !snap) return; mode = m; site.root.visible = m !== 'title'; title.visible = m === 'title' || letters.some((x) => x.visible) && m === 'map' && fly < 1; from = { p: cur.p.clone(), l: cur.l.clone() }; fly = snap ? 1 : 0; flyLen = len; },
     openStone(name, cells, reads) {
@@ -85,6 +86,7 @@ export function makeView(canvas) {
     showTitle(on) { title.visible = on; letters.forEach((m) => { m.visible = on; }); },
     portrait(name) { return beastMesh(name).then((o) => { const d = STONES[name].dim; const ps = new T.Scene(); ps.background = new T.Color(GLAZE[name]).lerp(new T.Color('#fff3da'), 0.72); ps.environment = scene.environment; ps.environmentIntensity = 0.5; const l = new T.DirectionalLight('#fff4dc', 2.4); l.position.set(-3, 6, 7); ps.add(l, new T.HemisphereLight('#dff2ff', '#e8b080', 1.5)); o.scale.setScalar(1 / Math.max(d[0] * 0.95, d[1], d[2] * 0.8)); o.rotation.y = faceYaw(name) + (SIDEWAYS.includes(name) ? 0.1 : 0.25); o.traverse((q) => { q.castShadow = q.receiveShadow = false; }); ps.add(o); const pc = new T.PerspectiveCamera(26, 1, 0.1, 20); pc.position.set(0, 0.72, 2.75); pc.lookAt(0, 0.47, 0); const S = Math.min(168, W, H), pr = R.getPixelRatio(); R.setViewport(0, 0, S, S); R.setScissor(0, 0, S, S); R.setScissorTest(true); R.render(ps, pc); const cv = document.createElement('canvas'); cv.width = cv.height = 168; cv.getContext('2d').drawImage(canvas, 0, canvas.height - S * pr, S * pr, S * pr, 0, 0, 168, 168); R.setScissorTest(false); R.setViewport(0, 0, W, H); return cv.toDataURL('image/webp', 0.9); }); },
     rayAt(x, y) { const b = canvas.getBoundingClientRect(); ray.setFromCamera(new T.Vector2(((x - b.left) / b.width) * 2 - 1, -((y - b.top) / b.height) * 2 + 1), cam); return ray.ray; },
+    toUi(v) { const p = self.toScreen(v); return { x: p.x / Z, y: p.y / Z }; },
     toScreen(v) { const q = v.clone().project(cam); return { x: (q.x * 0.5 + 0.5) * W, y: (-q.y * 0.5 + 0.5) * H, z: q.z }; },
     paint(reads) { getAtlas(reads); },
     smash(id, strong = 1) { const p = block.worldOf(id); const s = block.root.scale.x; const col = '#' + env.now.stone.getHexString(); shards.burst(p, { n: Math.round(6 * strong), color: col, size: 0.3 * s, speed: 2.4, floor: 0.1 }); },

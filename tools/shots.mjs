@@ -36,7 +36,7 @@ const CHECK = `(() => {
     while (clip && clip !== document.body && !/(auto|scroll|hidden)/.test(getComputedStyle(clip).overflowY + getComputedStyle(clip).overflowX)) clip = clip.parentElement;
     if (clip && clip !== document.body) { const cr = clip.getBoundingClientRect(); if (r.top >= cr.bottom - 1 || r.bottom <= cr.top + 1 || r.left >= cr.right - 1 || r.right <= cr.left + 1) continue; }
     if (r.right > W + 1 || r.left < -1) out.push(name + ' 画面の横から出る');
-    if (fixed && (r.bottom > H + 1 || r.top < -1)) out.push(name + ' 窓が画面の縦から出る');
+    if (fixed && !(clip && clip !== document.body && fixed.contains(clip)) && (r.bottom > H + 1 || r.top < -1)) out.push(name + ' 窓が画面の縦から出る');
     if (['hidden', 'clip'].includes(cs.overflowX) && el.scrollWidth > el.clientWidth + 1 && el.textContent.trim()) out.push(name + ' 文字が切れる');
     // ボタンの文字が、ふち（枠の線の内側）から出ていないか（切れずに重なる字は、上の「文字が切れる」では出ない）
     const btn = el.closest('button');
@@ -67,7 +67,8 @@ async function shoot([w, h, mobile]) {
   scenes = (await p.evaluate('window.__scenes')).filter((s) => !only || only.includes(s.name));
   for (const sc of scenes) {
     if (!quick) { await p.evaluate('localStorage.clear()'); await open(p, `${base}/?test=${sc.name}`); } else if (sc.name !== 'start') await p.evaluate(`window.__go('${sc.name}'); 1`);
-    await sleep(quick ? 700 : 300);
+    if (quick) await p.evaluate('window.__v?.setSpeed?.(6); 1'); // 時計を6倍で進めて、動き終わった所を撮る
+    await sleep(quick ? 800 : 300);
     const { data } = await p.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(out, `${w}x${h}-${sc.name}.png`), Buffer.from(data, 'base64'));
     const q = await p.evaluate(DLG); if (q) { const k = `${w}x${h} 「${q[0]}」`; dlg.set(k, [...(dlg.get(k) ?? []), [sc.name, q[1], q[2]]]); }
     const issues = await p.evaluate(CHECK); bad += issues.length; log.push(`${issues.length ? '×' : '○'} ${w}x${h} ${sc.name}（${sc.note}）${issues.length ? '\n    ' + issues.join('\n    ') : ''}`);

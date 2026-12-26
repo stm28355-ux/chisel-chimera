@@ -1,7 +1,8 @@
 # 今の状況（次の会話・毎時の回は、ここから続ける）
 
-- 今どこ：
-- 次にやること：
+- 今どこ：0.2.0。21の石・獣21ぴき・字13種・5つの面が全部あり、終わりまで遊べる。
+- 次にやること：下請けの確かめ（1回目）→ 直す → もう1回 → 1.0.0 → 公開 → ふり返り
 - 毎回の決まり：game-build の手順書に従う。試しの物は scratchpad に。
-- 確かめ方：`npm test`、`npm run bot`、`node tools/shots.mjs <scratchpad>/shots`
-- 週の上限：始め ○%（get_usage）
+- 確かめ方：`npm test`、`npm run bot`、`npm run check`、`npm run ui`、`node tools/monkey.mjs`、`node tools/shots.mjs <scratchpad>/shots`
+- 週の上限：始め 34%（12/26 14:22）
+- 単調さ：ずっと続く作業が 66%（目安は 50% まで）。0の列 17%・「石が○マス」13%・数字 12%。0の列は、朝 37% → 昼 30% → 夕 9% → 夜 0% と減らした。残りは、読み方の違う字が重なった数なので、このまま出す。
