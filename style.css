@@ -68,3 +68,4 @@ button:focus-visible, [data-pick] { outline: 4px solid #fff; outline-offset: -4p
 .say.hot { background: var(--red); color: #fff; } .redo { position: absolute; left: 76px; top: 12px; } .redo span { display: none; position: absolute; left: 0; top: 58px; padding: 5px 12px 8px; white-space: nowrap; font-size: 14px; background: var(--red); color: #fff; } .redo.sure { clip-path: none; background: var(--red); box-shadow: none; } .redo.sure span { display: block; }
 @media (max-height: 480px) { .redo { left: 62px; top: 8px; } }
 .flat .crew:has(.mate:nth-child(4)) .mate img { display: none; }
+@media (max-width: 700px), (max-height: 480px) { .tag { font-size: 12px; padding: 2px 6px 4px; gap: 3px; } .tag.new { font-size: 14px; } .tag img { width: 20px; height: 20px; } }
