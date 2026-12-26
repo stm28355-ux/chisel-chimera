@@ -42,8 +42,8 @@ test('連鎖：獣は、受け持ちの列だけを、残りの数の中でだ�
   for (const id of Object.keys(BEASTS)) for (const name of ['zou', 'gurifu', CORE]) for (const gold of [false, true]) { const { st, T } = stoneOf(name); const s = fresh(st); const h = nextStroke(act({ ...upTo(20), read: Object.fromEntries(Object.keys(KINDS).map((k) => [k, true])) }, ['open', name]), true); for (const c of h.cells) s[c] = h.v; const b = Uint8Array.from(s); const k = (x) => x !== 'ishi'; const r = ripple(st, s, h.cells, [{ id, gold }], k, BEASTS, h.axis); assert.ok(s.every((v, i) => !v || v === T[i]));
     for (const w of r.waves) { for (const a of w) { assert.ok(look(st, b, a.i).open <= (gold ? BEASTS[id].gold : BEASTS[id].max), `${id} 残りの数`); assert.notEqual(st.clues[a.i].k, 'ishi'); for (const f of a.cells) b[f.id] = f.v; } } assert.deepEqual(b, s); }
 });
-test('はずすと、新しい証拠が出るまで選べない。正しければ読める', () => {
-  let s = act(upTo(2), ['open', 'toguro']); let c = null; while (!(c = choices(s, 'hebi'))) { const h = nextStroke(s, true); s = act(s, ['hit', h.v, h.cells, h.axis]); } assert.equal(c.length, 4); const no = c.findIndex((x) => !x.ok), yes = c.findIndex((x) => x.ok); const t = act(s, ['guess', 'hebi', no]); assert.deepEqual(t.no.hebi, [c[no]]); assert.equal(t.last.ok, false); if (nextStroke(t, true)) assert.equal(choices(t, 'hebi'), null); assert.ok(knowsOf(act(s, ['guess', 'hebi', yes]))('hebi'));
+test('はずすと、選んだ並びは ×、正しかった並びは証拠に残り、すぐ選び直せる。正しければ読める', () => {
+  let s = act(upTo(2), ['open', 'toguro']); let c = null; while (!(c = choices(s, 'hebi'))) { const h = nextStroke(s, true); s = act(s, ['hit', h.v, h.cells, h.axis]); } assert.equal(c.length, 4); const no = c.findIndex((x) => !x.ok), yes = c.findIndex((x) => x.ok); const t = act(s, ['guess', 'hebi', no]); assert.deepEqual(t.no.hebi, [c[no]]); assert.equal(t.last.ok, false); assert.equal(t.seen.hebi.length, s.seen.hebi.length + 1); assert.equal(t.seen.hebi.at(-1).p, c[yes].p); assert.ok(choices(t, 'hebi')); assert.equal(t.run.hands, s.run.hands + G.NOPE); assert.ok(knowsOf(act(s, ['guess', 'hebi', yes]))('hebi'));
 });
 test('ヒントは手数が増え、決まる列を1つ指す。使い終わるまで2回目はない', () => {
   let s = act(newGame(1), ['open', 'piyo']); s = act(s, ['hint']); assert.equal(s.run.hands, HINT); const { st } = stoneOf('piyo'); assert.ok(forced(st, Uint8Array.from(s.run.cells), s.run.hint.i).length); assert.equal(act(s, ['hint']), s); assert.ok(findHint(s).cells.length);
@@ -64,5 +64,20 @@ test('彫りかけの石は、地図へもどっても つづきから彫れる�
 test('字が読めたら、手数なしで、その字の列から獣がつながる', () => {
   let n = 0; for (const [name, k] of Object.entries(G.INTRO)) { let s = G.newGame(5); for (const m of G.ORDER) { if (m === name) break; s.done[m] = { hands: 20, gold: true }; if (G.INTRO[m]) s.read[G.INTRO[m]] = true; } s = act(s, ['open', name]); let g = 0; while (!s.run.over && !choices(s, k) && g++ < 80) { const h = nextStroke(s, true); if (!h) break; s = act(s, ['hit', h.v, h.cells, h.axis]); } const c = !s.run.over && choices(s, k); if (!c) continue; const t = act(s, ['guess', k, c.findIndex((x) => x.ok)]); assert.equal(t.run.hands, s.run.hands); if (t.last.chain > 0) n++; }
   assert.ok(n >= 6, `${n}`);
+});
+test('字の行き止まりがない：でたらめな順に打ち、12回つづけてはずしても、いつも打てる手か、選べる並びがある', () => {
+  for (const [name, k] of Object.entries(G.INTRO)) for (let seed = 1; seed <= 6; seed++) {
+    let z = seed * 7919; const r = () => { z = (z * 16807) % 2147483647; return z / 2147483647; }; let s = G.newGame(seed); for (const m of G.ORDER) { if (m === name) break; s.done[m] = { hands: 20, gold: false }; if (G.INTRO[m]) s.read[G.INTRO[m]] = true; } s = act(s, ['open', name]); let miss = 0, g = 0;
+    while (!s.run.over && g++ < 400) { const c = choices(s, k); if (c && miss < 12 && r() < 0.6) { assert.equal(c.length, 4); assert.equal(c.filter((x) => x.ok).length, 1); for (const x of c) assert.equal(KINDS[k].group ? x.p === x.q : !!KINDS[k].ok(x.p, x.n, x.d), x.ok, `${name} ${k}`); s = act(s, ['guess', k, c.findIndex((x) => !x.ok)]); miss++; continue; }
+      const h = nextStroke(s, true); if (h) { const L = []; const S = stoneOf(name).st; for (const l of S.lines) for (const f of forced(S, Uint8Array.from(s.run.cells), l.i, knowsOf(s))) L.push([f.v, f.id, l.axis]); const q = L[Math.floor(r() * L.length)]; s = act(s, ['hit', q[0], [q[1]], q[2]]); continue; } // 1マスずつ、でたらめな順に
+      assert.ok(c, `${name} ${k}：打てる手も、選べる並びもない（証拠 ${s.seen[k]?.length}・× ${miss}）`); s = act(s, ['guess', k, c.findIndex((x) => x.ok)]); }
+    assert.ok(s.run.clear, name);
+  }
+});
+test('打つ前の見込みは、当たっていた時に始めに動く仲間と同じ。1マスずつ打つ人の横でも、どの仲間も動く', () => {
+  for (const b of Object.keys(BEASTS)) { let acted = 0, stones = 0; const at = G.ORDER.indexOf(b); for (const name of G.ORDER.slice(at + 1).filter((_, i, L) => i >= L.length - 5 || i < 3)) { let s = G.newGame(1); for (const m of G.ORDER) { if (m === name) break; s.done[m] = { hands: 20, gold: false }; } s.read = Object.fromEntries(Object.keys(KINDS).map((k) => [k, true])); s = act(s, ['open', name]); s = act(s, ['party', [b, ...s.run.party]]); let z = at * 31 + 7; const r = () => { z = (z * 16807) % 2147483647; return z / 2147483647; }; stones++;
+    while (!s.run.over) { const S = stoneOf(name).st, L = []; for (const l of S.lines) for (const f of forced(S, Uint8Array.from(s.run.cells), l.i, () => true)) L.push([f.v, f.id, l.axis]); const q = L[Math.floor(r() * L.length)]; const w = G.watching(s, [q[1]], q[0], q[2]); s = act(s, ['hit', q[0], [q[1]], q[2]]); assert.deepEqual(w.map((x) => [x.i, x.beast, x.cells.length]), (s.last.waves[0] ?? []).map((x) => [x.i, x.beast, x.cells.length])); for (const x of s.last.waves.flat()) if (x.beast === b) acted++; }
+    assert.equal(Object.values(s.run.help).reduce((x, y) => x + y, 0), Object.values(s.helped).reduce((x, y) => x + y, 0)); }
+    assert.ok(acted >= stones, `${b}：${stones}この石で ${acted}列だけ`); }
 });
 test('まちがえた手は、手数が多くかかる', () => { const s = act(newGame(1), ['open', 'piyo']); const { T } = stoneOf('piyo'); const id = T.indexOf(2); const t = act(s, ['hit', 1, [id], 0]); assert.equal(t.run.hands, G.MISS); assert.equal(t.run.miss, 1); });

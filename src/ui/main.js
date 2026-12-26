@@ -16,7 +16,7 @@ import { time } from './format.js';
 import { nudge, watch } from '../core/features.js';
 
 const app = document.getElementById('app'); app.innerHTML = '<canvas id="gl"></canvas>'; const v = makeView(document.getElementById('gl'));
-if (!v) { app.innerHTML = '<p class="nogl">この機械では 立体の絵が出せない。ほかのブラウザで開いてください</p>'; window.__ready = true; } else {
+if (!v) { app.innerHTML = '<p class="nogl">この機械では立体の絵が出せない。ほかのブラウザで開いてください</p>'; window.__ready = true; } else {
   let settings = loadSettings(); setAudio(settings); const rec = loadRecords(); const music = makeMusic();
   let s = load(); const fresh = !s; if (!s) { s = G.newGame(Math.floor(Math.random() * 1e9)); if (!SCENE) runStart(s.seed, s); } else if (!SCENE) runResume(s, s.seed);
   const get = () => s; let since = performance.now(), at = null;
@@ -29,9 +29,9 @@ if (!v) { app.innerHTML = '<p class="nogl">この機械では 立体の絵が出
   const carve = makeCarve({ v, root, get, send, faces, tip: () => nudge(rec.miss, s)?.tell, leave: () => { const R = s.run; const first = R?.clear && s.last?.first; const from = R?.name; send(['leave']); go('map', { from: R?.clear ? from : null, first, to: from ? sideNo(from) : null }); } });
   const sideNo = (n) => (n === G.CORE ? 4 : G.SIDES.findIndex((x) => x.stones.includes(n)));
   const map = makeMap({ v, root, get, music, pickStone: (n) => { send(['open', n]); if (s.run) go('carve'); } });
-  const title = document.createElement('section'); title.id = 'title'; title.hidden = true; title.innerHTML = `<p>${GOAL}</p><button data-act="start"><svg viewBox="0 0 40 40"><path d="m7 30 14-14M18 8l14 14-5 5L13 13z"/></svg><span>石を割って はじめる</span></button>`; root.append(title);
+  const title = document.createElement('section'); title.id = 'title'; title.hidden = true; title.innerHTML = `<p>${GOAL}</p><button data-act="start"><svg viewBox="0 0 40 40"><path d="m7 30 14-14M18 8l14 14-5 5L13 13z"/></svg><span>石を割って始める</span></button>`; root.append(title);
   const hud = document.createElement('div'); hud.id = 'hud'; hud.innerHTML = '<button class="knob" data-act="book" aria-label="石工の帖"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h6" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></button><button class="knob" data-act="set" aria-label="設定"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.200" fill="none" stroke="currentColor" stroke-width="3.4"/><path d="M12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4M4.600 4.600l2.800 2.800M16.600 16.600l2.800 2.800M19.400 4.600l-2.800 2.800M7.400 16.600l-2.800 2.800" stroke="currentColor" stroke-width="3.6"/></svg></button>'; root.append(hud);
-  const records = () => [['彫った石', `${Object.keys(s.done).length}`], ['金の獣', `${Object.values(s.done).filter((d) => d.gold).length}`], ['いちばん長い つながり', `${s.max}`], ['打った手', `${rec.counts.hands ?? 0}`], ['遊んだ時間', time(rec.playSec)]];
+  const records = () => [['彫った石', `${Object.keys(s.done).length}`], ['金の獣', `${Object.values(s.done).filter((d) => d.gold).length}`], ['一番長いつながり', `${s.max}`], ['打った手', `${rec.counts.hands ?? 0}`], ['遊んだ時間', time(rec.playSec)]];
   hud.addEventListener('click', (e) => { const a = e.target.closest('[data-act]')?.dataset.act; if (!a) return; play('tick'); if (a === 'book') openBook(s, faces); else openSettings({ get: () => settings, set: (o) => { settings = { ...settings, ...o }; setAudio(settings); saveSettings(settings); }, wipe: () => { wipe(); s = G.newGame(Math.floor(Math.random() * 1e9)); runStart(s.seed, s); save(s); go('title', { snap: true }); }, records: records() }); });
 
   function go(where, o = {}) {

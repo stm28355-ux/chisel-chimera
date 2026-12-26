@@ -24,7 +24,7 @@ function cellGeo(r = 0.055, seg = 3) {
 let GEO = null;
 function material(tex, col) {
   const m = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, metalness: 0 });
-  m.uniforms2 = { uAtlas: { value: tex }, uStone: { value: lin('#f3c79a') }, uGlaze: { value: lin(col) }, uGlaze2: { value: lin(col).multiplyScalar(0.55) }, uTime: { value: 0 }, uTop: { value: 0 }, uFade: { value: 0 } };
+  m.uniforms2 = { uAtlas: { value: tex }, uStone: { value: lin('#f3c79a') }, uGlaze: { value: lin(col) }, uGlaze2: { value: lin(col).multiplyScalar(0.55) }, uTime: { value: 0 }, uTop: { value: 0 }, uFade: { value: 0 }, uMate: { value: [0, 1, 2, 3].map(() => lin('#ffffff')) } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.uniforms2);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -35,7 +35,7 @@ function material(tex, col) {
         vHi = aFace < 1.5 ? aHi.x : aFace < 3.5 ? aHi.y : aHi.z; vDone = 0.0; vRed = 0.0; if (t >= 256.0) { vRed = 1.0; t -= 256.0; } if (t >= 128.0) { vDone = 1.0; t -= 128.0; }
         vTile = t; vS = aState; vFace = aFace; vP = position + instanceMatrix[3].xyz; vec2 q = uv - 0.5; if (aFace > 1.5 && aFace < 2.5) { float a = uTop; q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)); } vQ = q + 0.5; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      flat varying float vTile, vDone, vHi, vRed, vFace; flat varying vec4 vS; varying vec2 vQ; varying vec3 vP; uniform sampler2D uAtlas; uniform vec3 uStone, uGlaze, uGlaze2; uniform float uTime, uFade; float gInk = 0.0, vGlow = 0.0;
+      flat varying float vTile, vDone, vHi, vRed, vFace; flat varying vec4 vS; varying vec2 vQ; varying vec3 vP; uniform sampler2D uAtlas; uniform vec3 uStone, uGlaze, uGlaze2; uniform float uTime, uFade; uniform vec3 uMate[4]; float gInk = 0.0, vGlow = 0.0; vec3 gMate = vec3(0.0);
       float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
       float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -48,10 +48,14 @@ function material(tex, col) {
         if (vTile >= 0.0) { vec2 b = vec2(mod(vTile, ${GRID}.0), floor(vTile / ${GRID}.0)); vec2 uv = (b + vec2(vQ.x, 1.0 - vQ.y)) / ${GRID}.0; vec4 g = texture2D(uAtlas, uv); float up = texture2D(uAtlas, uv - vec2(0.0, 0.0022)).a, dn = texture2D(uAtlas, uv + vec2(0.0, 0.0022)).a;
           vec3 ink = g.a > 0.001 ? g.rgb : vec3(0.0); float k = vDone > 0.5 ? 0.16 : 1.0; if (vS.x > 0.5) ink = mix(ink, vec3(0.99, 0.97, 0.88), 0.86);
           c = mix(c, ink, g.a * k); c += (up - g.a) * 0.0 + max(0.0, up - g.a) * 0.0; c *= 1.0 - max(0.0, dn - g.a) * 0.22 * k; c += max(0.0, up - g.a) * 0.22 * k; gInk = g.a * k * vRed; }
-        if (vHi > 3.5) { c = mix(c, vec3(1.0, 0.95, 0.75), 0.3); } else if (vHi > 0.5) { float fr = smoothstep(0.1, 0.045, edge); vec3 hc = vHi > 2.5 ? vec3(0.75, 1.0, 0.92) : vHi > 1.5 ? vec3(1.0, 0.82, 0.15) : vec3(1.0, 1.0, 1.0); if (vHi > 2.5) fr = smoothstep(0.17, 0.09, edge); c = mix(c, hc, fr * 0.95); c = mix(c, hc, vHi > 2.5 ? 0.12 : 0.16); if (vHi > 2.5) vGlow = fr; }
+        if (vHi > 4.5) { // 仲間の列：5〜8 仕上げる列（太いふち）、15〜18 割るか磨くかの片方なら仕上げる列（細いふち）、25〜28 仕上げるマス
+          float b = floor(vHi / 10.0); float k = vHi - b * 10.0; vec3 hc = k < 5.5 ? uMate[0] : k < 6.5 ? uMate[1] : k < 7.5 ? uMate[2] : uMate[3]; float w = b < 0.5 ? 0.17 : 0.1; float beat = 0.5 + 0.5 * sin(uTime * 6.0);
+          if (b > 1.5) { c = mix(c, hc, 0.4 + 0.14 * beat); gMate = hc * 0.16; }
+          else { if (b < 0.5) c = mix(c, hc, 0.2); c = mix(c, vec3(0.2, 0.08, 0.03), smoothstep(w + 0.045, w + 0.025, edge) * 0.9); c = mix(c, hc, smoothstep(w, w - 0.02, edge)); c = mix(c, vec3(1.0), smoothstep(0.045, 0.03, edge)); gMate = hc * smoothstep(w, w - 0.02, edge) * (b < 0.5 ? 0.35 + 0.35 * beat : 0.2); } }
+        else if (vHi > 3.5) { c = mix(c, vec3(1.0, 0.95, 0.75), 0.3); } else if (vHi > 0.5) { float fr = smoothstep(0.1, 0.045, edge); vec3 hc = vHi > 2.5 ? vec3(0.75, 1.0, 0.92) : vHi > 1.5 ? vec3(1.0, 0.82, 0.15) : vec3(1.0, 1.0, 1.0); if (vHi > 2.5) fr = smoothstep(0.17, 0.09, edge); c = mix(c, hc, fr * 0.95); c = mix(c, hc, vHi > 2.5 ? 0.12 : 0.16); if (vHi > 2.5) vGlow = fr; }
         c = mix(c, vec3(1.0), clamp(vS.y, 0.0, 1.0)); c = mix(c, c * 0.72, clamp(vS.w, 0.0, 1.0)); diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(0.93, 0.13, vS.x); if (vHi > 0.5) roughnessFactor = max(roughnessFactor, 0.4);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * (vS.y * 0.8 + gInk * (0.35 + 0.3 * sin(uTime * 3.0)) + (vHi > 3.5 ? 0.08 : vHi > 2.5 ? 0.12 + vGlow * (0.9 + 0.35 * sin(uTime * 5.0)) : vHi > 1.5 ? 0.22 : 0.0));');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * (vS.y * 0.8 + gInk * (0.35 + 0.3 * sin(uTime * 3.0)) + (vHi > 3.5 ? 0.08 : vHi > 2.5 ? 0.12 + vGlow * (0.9 + 0.35 * sin(uTime * 5.0)) : vHi > 1.5 ? 0.22 : 0.0)) + gMate;');
   };
   return m;
 }
@@ -80,8 +84,9 @@ export function makeBlock(st, { color = '#1fb5ad', reads, scale = 1 } = {}) {
     set(list, knows) { for (let i = 0; i < n; i++) { cells[i] = list[i]; state.setX(i, cells[i] === 2 ? 1 : 0); state.setY(i, 0); } anim.clear(); state.needsUpdate = true; clues(knows); all(); },
     clues, get cut() { return cut; }, setCut(c) { cut = { ...cut, ...c }; all(); box.material.opacity = cut.k ? 0.55 : 0; },
     hidden, worldOf: (i, v = new T.Vector3()) => root.localToWorld(v.set(pos[i][0] + off.x, pos[i][1] + off.y, pos[i][2] + off.z)),
-    // 列の光。lines：Map(列番号 → 1 見ている・2 ヒント・3 獣)
-    glow(map, row = -1) { marks = map; for (let i = 0; i < n; i++) { const soft = row >= 0 && st.at[i].includes(row); for (let a = 0; a < 3; a++) hi.setComponent(i, a, marks.get(st.at[i][a]) ?? (soft ? 4 : 0)); } hi.needsUpdate = true; },
+    setMates(colors) { colors.forEach((c, i) => mat.uniforms2.uMate.value[i]?.set(c)); },
+    // 列の光。lines：Map(列番号 → 1 見ている・2 ヒント・3 受け持ち・5〜8 と 15〜18 は仲間の番号)。marked：Map(マス → 仲間の番号)＝その仲間が仕上げるマス
+    glow(map, row = -1, marked = null) { marks = map; for (let i = 0; i < n; i++) { const soft = row >= 0 && st.at[i].includes(row); const k = marked?.get(i); for (let a = 0; a < 3; a++) hi.setComponent(i, a, marks.get(st.at[i][a]) ?? (k !== undefined ? 25 + k : soft ? 4 : 0)); } hi.needsUpdate = true; },
     setGhost(ids) { const old = [...ghost]; ghost.clear(); for (const i of ids) ghost.add(i); if (!old.length && !ghost.size) return; for (const i of [...old, ...ghost]) place(i); mesh.instanceMatrix.needsUpdate = true; },
     setWhite(v) { white = v; for (let i = 0; i < n; i++) state.setY(i, v); state.needsUpdate = true; },
     press(i, v) { state.setW(i, v); state.needsUpdate = true; },

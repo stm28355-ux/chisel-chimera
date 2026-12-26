@@ -17,7 +17,8 @@ export function linesOf(dim) {
     for (let j = 0; j < dim[c]; j++) for (let i = 0; i < dim[b]; i++) {
       const cells = [];
       for (let t = 0; t < dim[a]; t++) { const p = [0, 0, 0]; p[a] = t; p[b] = i; p[c] = j; cells.push(idOf(dim, ...p)); }
-      const l = { i: L.length, axis: a, u: i, v: j, n: dim[a], cells, edge: (i === 0 || i === dim[b] - 1) && (j === 0 || j === dim[c] - 1), rim: i === 0 || i === dim[b] - 1 || j === 0 || j === dim[c] - 1 };
+      const l = { i: L.length, axis: a, u: i, v: j, n: dim[a], cells, edge: (i === 0 || i === dim[b] - 1) && (j === 0 || j === dim[c] - 1), rim: i === 0 || i === dim[b] - 1 || j === 0 || j === dim[c] - 1, y: a === 0 ? i : a === 2 ? j : -1 }; // y：横に寝た列の、下からの段（縦の列は -1）
+      l.top = l.y < 0 ? -1 : dim[1] - 1 - l.y;
       for (const id of cells) at[id][a] = l.i;
       L.push(l);
     }

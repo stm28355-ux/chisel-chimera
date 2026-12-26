@@ -3,9 +3,9 @@
 import { beastsOf, SLOTS } from './game.js';
 const hit = (a) => a[0] === 'hit';
 export const FEATURES = [
-  { id: 'swipe', name: 'なぞる', can: (s) => !!s.run && !s.run.over, did: (a) => hit(a) && a[2].length > 1, wait: 9, tell: 'ならんだマスは、なぞると 一手で打てる' },
-  { id: 'polish', name: 'みがく', can: (s) => !!s.run?.started && !s.run.over, did: (a) => hit(a) && a[1] === 2, wait: 26, tell: '獣のマスは みがける。みがくと、ほかの列の手がかりになる' },
-  { id: 'party', name: '獣の入れかえ', can: (s) => !!s.run && !s.run.started && beastsOf(s).filter((b) => b !== s.run.name).length > SLOTS(s.run.name), did: (a) => a[0] === 'party', wait: 2, tell: '左の獣を押すと、連れていく獣を 入れかえられる' },
+  { id: 'swipe', name: 'なぞる', can: (s) => !!s.run && !s.run.over, did: (a) => hit(a) && a[2].length > 1, wait: 9, tell: '並んだマスは、なぞると一手で打てる' },
+  { id: 'polish', name: '磨く', can: (s) => !!s.run?.started && !s.run.over, did: (a) => hit(a) && a[1] === 2, wait: 26, tell: '獣のマスは磨ける。磨くと、ほかの列の手がかりになる' },
+  { id: 'party', name: '仲間の入れかえ', can: (s) => !!s.run && !s.run.started && beastsOf(s).filter((b) => b !== s.run.name).length > SLOTS(s.run.name), did: (a) => a[0] === 'party', wait: 2, tell: '左の札を押すと、連れていく仲間を入れかえられる' },
   { id: 'hint', name: 'ヒント', can: (s) => !!s.run?.started && !s.run.over, did: (a) => a[0] === 'hint', wait: 140, tell: '行きづまったら「ヒント」。決まるマスのある列が光る' },
 ];
 

@@ -8,9 +8,9 @@ export const OPS = [
   { name: 'なぞる', scene: 'play', times: 110, steps: [{ from: '@なぞる始め', to: '@なぞる終わり' }], look: ['@列の札'] },
   { name: '石を回す', scene: 'play-mid', times: 160, steps: [{ from: '@空き地', to: '@空き地の右' }], look: ['@石'] },
   { name: 'めくる', scene: 'play-mid', times: 40, steps: ['[data-act="peel0"]'], look: ['@石'] },
-  { name: '割るとみがくを切りかえる', scene: 'play-mid', times: 30, steps: ['[data-act="mode2"]'], look: ['[data-act="mode1"]'] },
+  { name: '割ると磨くを切りかえる', scene: 'play-mid', times: 30, steps: ['[data-act="mode2"]'], look: ['[data-act="mode1"]'] },
   { name: '字の意味を言い当てる', scene: 'play-read', times: 16, steps: ['[data-act^="read:"]', '[data-act^="guess:"]'], look: ['.proofs'] },
-  { name: '獣を入れかえる', scene: 'play-crew', times: 14, steps: ['[data-act="mate:0"]', '.tray [data-act^="take:"]:not([data-in])'], look: ['.tray [data-act^="take:"]:not([data-in]) span'] },
+  { name: '仲間を入れかえる', scene: 'play-crew', times: 14, steps: ['[data-act="mate:0"]', '.tray [data-act^="take:"]:not([data-in])'], look: ['.tray [data-act^="take:"]:not([data-in]) span'] },
   { name: '石を選ぶ', scene: 'map-mid', times: 24, steps: ['.pin.open'], look: ['.plate'] },
 ];
 
@@ -19,7 +19,7 @@ export const STATE = [
   { name: '打った手数', scene: 'play-mid', at: '.hands' },
   { name: '金になる手数', scene: 'play-mid', at: '.gold' },
   { name: 'のみの残り', scene: 'play-mid', at: '.blades' },
-  { name: '連れてきた獣と受け持ち', scene: 'play-mid', at: '.mate' },
+  { name: '仲間と受け持ち', scene: 'play-mid', at: '.mate' },
   { name: '読めた字の意味', scene: 'play-mid', at: '.known' },
   { name: '字の証拠', scene: 'play-mid', at: '.proofs' },
   { name: '起こした獣の数', scene: 'map-mid', at: '.goal b' },

@@ -6,7 +6,7 @@ import { BEASTS } from './beasts.js';
 import { rand } from './rng.js';
 
 const rng = (seed) => { let s = seed; return () => { const [v, n] = rand(s); s = n; return v; }; };
-export const zone = (st, id) => { const B = BEASTS[id]; return st.lines.filter((l) => { const c = st.clues[l.i]; return c && [1, 2].some((by) => [1, 2, 3].some((size) => B.on(l, c, { chain: 99, by, size, axis: l.axis, known: 0 }))); }).length; };
+export const zone = (st, id) => { const B = BEASTS[id]; return st.lines.filter((l) => { const c = st.clues[l.i]; return c && [1, 2].some((by) => B.on(l, c, { chain: 99, by, axis: l.axis, known: 0 })); }).length; };
 const some = (s, r) => { const { st } = stoneOf(s.run.name); const L = strokes(st, Uint8Array.from(s.run.cells), knowsOf(s)); if (!L.length) return null; const k = L[Math.floor(r() * L.length)]; return { v: k.v, cells: k.cells, axis: st.lines[k.i].axis }; };
 // その石に合う組をえらぶ：いくつか思いうかべ、頭の中で通して一番短い組
 function best(s, r, n) {
@@ -37,7 +37,7 @@ export function playThrough(seed = 1, maxStones = 21, who = 'まっすぐな人'
       s = tries ? act(s, ['again']) : act(s, ['open', name]); const p = P.crew(s, r, tries); if (p.join() !== s.run.party.join()) { s = act(s, ['party', p]); add('獣を選ぶ'); } tries++; let g = 0;
       while (!s.run.over && g++ < 400) {
         const un = P.blind ? null : Object.keys(KINDS).find((q) => q !== 'n' && !s.read[q] && stoneOf(name).st.clues.some((c) => c?.k === q) && choices(s, q)); const free = P.late && un ? some(s, r) : null;
-        if (un && !free) { const c = choices(s, un); const wrongFirst = who === 'はじめての人' && !s.wrong[un]; s = act(s, ['guess', un, c.findIndex((x) => x.ok !== wrongFirst)]); add('字を見抜く'); continue; }
+        if (un && !free) { const c = choices(s, un); const wrongFirst = who === 'はじめての人' && !s.no[un]; s = act(s, ['guess', un, c.findIndex((x) => x.ok !== wrongFirst)]); add('字を見抜く'); continue; }
         if (P.hint && !s.run.hint) { const o = s; s = act(s, ['hint']); if (s === o) break; add('ヒント'); }
         const h = P.move(s, r); if (!h) break; add(P.blind ? 'てきとう' : why(s, h)); turns++; segs[k].turns++; s = act(s, ['hit', h.v, h.cells, h.axis]);
       }

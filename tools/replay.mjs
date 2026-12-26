@@ -12,7 +12,7 @@ import { BEAST, GLYPH, mean } from '../src/ui/words.js';
 export function read(run) {
   const used = {}; const steps = []; let mem = {}; const stones = []; const guesses = [];
   const s = rebuild(run, { start: newGame, step: act }, (before, x, after) => {
-    const k = x[0] === 'hit' ? (x[1] === 1 ? '割る' : 'みがく') : { open: '石を選ぶ', party: '獣を選ぶ', guess: '言い当て', hint: 'ヒント', again: 'もう一度', leave: '地図へ' }[x[0]]; used[k] = (used[k] ?? 0) + 1; mem = watch(mem, before, x); steps.push([x, after]);
+    const k = x[0] === 'hit' ? (x[1] === 1 ? '割る' : '磨く') : { open: '石を選ぶ', party: '仲間を選ぶ', guess: '言い当て', hint: 'ヒント', again: 'もう一度', leave: '地図へ' }[x[0]]; used[k] = (used[k] ?? 0) + 1; mem = watch(mem, before, x); steps.push([x, after]);
     if (x[0] === 'hit' && after.run?.over && !before.run.over) stones.push({ name: after.run.name, clear: after.run.clear, hands: after.run.hands, miss: after.run.miss, best: after.run.best, hints: after.run.hints, party: after.run.party, gold: !!after.done[after.run.name]?.gold });
     if (x[0] === 'guess') guesses.push(`${GLYPH[x[1]]} ${after.last.ok ? '○' : '×'}`);
   });
@@ -25,7 +25,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const r = read(run); const n = r.steps.length;
     console.log(`${i + 1}回目 版${run.v} 種${run.seed}${run.from ? '（途中から）' : ''}：${n} 手・彫った石 ${Object.keys(r.s.done).length}　${r.same ? '○ 画面と同じ終わり' : '× 画面と合わない（版が違うか、心臓部の外で決めている物がある）'}`);
     console.log(`  使った手：${Object.entries(r.used).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${k} ${c}`).join('・') || 'なし'}`);
-    for (const x of r.stones) console.log(`  ${x.clear ? '○' : '×'} ${BEAST[x.name]} ${x.hands}手（金は ${x.gold ? 'とれた' : 'まだ'}）まちがい${x.miss} つながり${x.best} ヒント${x.hints} 連れた獣 ${x.party.map((b) => BEAST[b]).join('・') || 'なし'}`);
+    for (const x of r.stones) console.log(`  ${x.clear ? '○' : '×'} ${BEAST[x.name]} ${x.hands}手（金は ${x.gold ? 'とれた' : 'まだ'}）まちがい${x.miss} つながり${x.best} ヒント${x.hints} 連れた仲間 ${x.party.map((b) => BEAST[b]).join('・') || 'なし'}`);
     if (r.guesses.length) console.log(`  言い当て：${r.guesses.join('、')}`); if (n) console.log(`  使えたのに使わなかった物：${r.never.map((f) => f.name).join('・') || 'なし'}`);
     if (at > 0 && Number(process.argv[at + 1]) === i + 1) r.steps.forEach(([x], k) => console.log(`    ${k + 1} ${JSON.stringify(x)}`));
   });
