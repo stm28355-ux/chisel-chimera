@@ -4,7 +4,7 @@ import { BEASTS } from './beasts.js';
 
 // s を書きかえながら、started（いま変わったマスの番号）から連鎖を広げる。
 // party：[{ id, gold }]。knows：読める字か。返す物：波の並び [{ i 列, beast, cells:[{id,v}] }]
-export function ripple(st, s, started, party, knows, table = BEASTS, axis = -1, lines = null) { // lines：字が読めた時など、マスでなく列から始める
+export function ripple(st, s, started, party, knows, table = BEASTS, axis = -1, lines = null) { // lines：字が読めた時。マスでなくその字の列から始まり、始めの波だけは受け持ちに関係なく動く
   const size = started.length;
   const waves = []; let front = started.map((id) => ({ id, by: s[id] })); let chain = started.length; let wave = 0; if (lines) front = [{ id: -1 }];
   while (front.length && party.length) {
@@ -18,7 +18,7 @@ export function ripple(st, s, started, party, knows, table = BEASTS, axis = -1, 
       for (const b of party) {
         const B = table[b.id]; if (open > (b.gold ? B.gold : B.max)) continue;
         const x = { chain, by, size, axis, known: l.n - open };
-        if (!(by === 3 ? B.on(l, c, { ...x, by: 1 }) || B.on(l, c, { ...x, by: 2 }) : B.on(l, c, x))) continue;
+        if (!(lines && wave === 1) && !(by === 3 ? B.on(l, c, { ...x, by: 1 }) || B.on(l, c, { ...x, by: 2 }) : B.on(l, c, x))) continue;
         const F = forced(st, s, li, knows); if (!F.length) break;
         for (const f of F) { s[f.id] = f.v; next.push({ id: f.id, by: f.v }); }
         chain += F.length; acts.push({ i: li, beast: b.id, cells: F, chain });

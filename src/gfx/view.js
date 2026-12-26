@@ -17,7 +17,7 @@ import { TITLE, letterCanvas } from './letters.js';
 const SIDEWAYS = ['kame', 'kaba', 'rakuda', 'ishikui', 'kubi', 'zou', 'jackal', 'gurifu']; // 左を向いた獣は、少し回して顔を見せる
 const PALE = new T.Color('#ffe9c8');
 const faceYaw = (n) => (SIDEWAYS.includes(n) ? 0.8 : 0.12);
-const SEAT = [[-8.5, -1.5], [-12.8, -10.4], [-8.6, -14.4], [-15.4, -22.5]]; // 連れてきた獣が立つ所（台のまわり）
+const SEAT = [[-8.5, -1.5], [-15.2, -9.2], [-8.6, -14.4], [-16.4, -22]]; // 連れてきた獣が立つ所（台のまわり）
 
 const lerp = (a, b, t) => a + (b - a) * t; const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 export function makeView(canvas) {
@@ -81,7 +81,8 @@ export function makeView(canvas) {
     async setParty(ids) {
       axes(ids);
       for (const p of party.splice(0)) p.root.removeFromParent();
-      ids.forEach((id, i) => { const root = new T.Group(); const [x, z] = SEAT[i]; root.position.set(x, 0, z); const pl = new T.Mesh(plinthG, plinthM); pl.position.y = 0.3; pl.castShadow = pl.receiveShadow = true; root.add(pl); site.root.add(root); const q = { id, root, beast: null }; party.push(q); beastMesh(id).then((o) => { if (!party.includes(q)) return; const d = STONES[id].dim; o.scale.setScalar(3.1 / Math.max(d[0], d[1], d[2] * 0.9)); o.position.y = 0.7; o.rotation.y = Math.atan2(-x, 7 - z) * 0.75 + (SIDEWAYS.includes(id) ? 1.3 : 0); q.beast = o; root.add(o); }); });
+      ids.forEach((id, i) => { const root = new T.Group(); const z = SEAT[i][1], x = SEAT[i][0] * Math.max(0.84, Math.min(1, W / H / 2.06)); // 縦に長い画面では、石の方へ寄せる
+        root.position.set(x, 0, z); const pl = new T.Mesh(plinthG, plinthM); pl.position.y = 0.3; pl.castShadow = pl.receiveShadow = true; root.add(pl); site.root.add(root); const q = { id, root, beast: null }; party.push(q); beastMesh(id).then((o) => { if (!party.includes(q)) return; const d = STONES[id].dim; o.scale.setScalar(3.1 / Math.max(d[0], d[1], d[2] * 0.9)); o.position.y = 0.7; o.rotation.y = Math.atan2(-x, 7 - z) * 0.75 + (SIDEWAYS.includes(id) ? 1.3 : 0); q.beast = o; root.add(o); }); });
     },
     seatOf(i) { const p = party[i]; return p ? p.root.localToWorld(new T.Vector3(0, -0.1, 1.6)) : null; },
     shoot(id, cells, color, dur) { const p = party.find((x) => x.id === id); if (!p || !block) return; const a = p.root.localToWorld(new T.Vector3(0, 2.4, 0)); for (const c of cells) bolts.shoot(a, block.worldOf(c), color, dur, 0.42 * block.root.scale.x); },

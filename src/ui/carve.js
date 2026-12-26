@@ -93,7 +93,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   const crewPics = () => { for (const m of el.querySelectorAll('.mate, .tray button[data-id]')) { const u = faces.url(m.dataset.id); const im = m.querySelector('img'); if (im.src !== u) im.src = u; } };
   // 石が、右の石碑・左の獣・下の道具にかくれないように、目の真ん中をずらす
   function fit() { const low = v.H < 480, tall = v.W < v.H && v.W < 700, z = v.Z; v.setInset(tall ? { t: 140, b: 178 + v.H * 0.3, l: 76, r: 0 } : low ? { t: 40, b: 64, l: 92, r: 236 } : v.W < 1240 ? { t: 66, b: 104, l: 150, r: 256 } : { t: 66 * z, b: 104 * z, l: 0, r: 0 }); }
-  function place() { fit(); const flat = v.W < 1000 || v.H < 480 || v.W < v.H; el.classList.toggle('flat', flat); el.querySelectorAll('.mate').forEach((m, i) => { if (flat) { m.style.transform = ''; return; } const p = v.seatOf(i); if (!p) return; const q = v.toUi(p); const x = Math.max(86, Math.min(v.UW - 86, q.x)); m.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.min(v.UH - 190, q.y))}px) translate(-50%, 0)`; }); }
+  function place() { fit(); el.classList.toggle('fly', !v.arrived && v.mode === 'carve'); const flat = v.W < 1000 || v.H < 480 || v.W < v.H; el.classList.toggle('flat', flat); el.querySelectorAll('.mate').forEach((m, i) => { if (flat) { m.style.transform = ''; return; } const p = v.seatOf(i); if (!p) return; const q = v.toUi(p); const x = Math.max(86, Math.min(v.UW - 86, q.x)); m.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.min(v.UH - 190, q.y))}px) translate(-50%, 0)`; }); }
   function tray() {
     const s = get(), R = s.run; const t = $('.tray'); t.hidden = slot < 0; if (slot < 0) return; const have = G.beastsOf(s).filter((b) => b !== R.name); faces.want(have, crewPics);
     t.innerHTML = `<h3>だれを連れていく？</h3><p>合わせると、受け持ちの列が 石で光る</p><button class="shut" data-act="tray:x" aria-label="とじる">×</button><div>${have.map((id) => `<button data-act="take:${id}" data-id="${id}" ${R.party.includes(id) ? 'data-in' : ''} style="--g:${GLAZE[id]}"><img alt="" src="${faces.url(id)}"><b>${BEAST[id]}${s.done[id]?.gold ? '<i class="star on"></i>' : ''}</b><span>${ROLE[id]}</span><small>${limitText(id, s.done[id]?.gold)}</small></button>`).join('')}</div>`;
@@ -122,7 +122,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   }
   // 字が読めた：その字の列がぜんぶ光り、連れてきた獣が 手数なしで動き出す
   function showRead(last, name) {
-    busy = true; shown = { miss: get().run.miss }; const S = st(); v.paint(knows()); v.block.clues(knows()); play('read'); const m = new Map(S.lines.filter((l) => S.clues[l.i]?.k === last.g).map((l) => [l.i, 3])); tell(`「${GLYPH[last.g]}」が読めた：${mean(last.g)}`, 4.5);
+    busy = true; shown = { miss: get().run.miss }; const S = st(); v.paint(knows()); v.block.clues(knows()); play('read'); const m = new Map(S.lines.filter((l) => S.clues[l.i]?.k === last.g).map((l) => [l.i, 2])); [...m.keys()].forEach((i, q) => at(0.08 + q * 0.05, () => { if (!v.block) return; for (const id of S.lines[i].cells) if (!v.block.cells[id]) v.sparkle(id, '#ffe27a'); })); tell(`「${GLYPH[last.g]}」が読めた：${mean(last.g)}`, 4.5);
     for (const t of [0, 0.3, 0.6]) at(t, () => v.block?.glow(m)); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); tail(last, name, last.waves.length ? 0.75 : 0.9);
   }
   let seenN = {}; const countSeen = () => { const s = get(); seenN = Object.fromEntries(GLYPHS.map((k) => [k, s.seen[k]?.length ?? 0])); };
@@ -180,7 +180,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('wheel', (e) => { if (el.hidden) return; e.preventDefault(); const n = e.deltaY > 0 ? 1 : -1; if (press) { press.t = -99; if (press.dir < 0) deeper(n); } else { const t = performance.now(); if (t - wheelT < 70) return; wheelT = t; peel(n); aim(e); } }, { passive: false }); let wheelT = 0;
   addEventListener('keydown', (e) => {
-    if (!el.hidden && slot >= 0 && e.key === 'Escape') { slot = -1; tray(); return; }
+    if (!el.hidden && slot >= 0 && e.key === 'Escape' && !document.body.dataset.dialog) { slot = -1; tray(); return; }
     if (el.hidden || document.body.dataset.dialog || slot >= 0 || e.target.closest?.('input')) return; const k = e.key; if (k === 'Escape') { cancel(); if (open) { open = null; stele(); say(); } return; }
     const d = { ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, 0.3], ArrowDown: [0, -0.3] }[k]; if (d) { e.preventDefault(); v.carve.tYaw += d[0]; v.carve.tPitch = Math.max(0.02, Math.min(1.25, v.carve.tPitch + d[1])); flags.turned = true; say(); return; }
     if (k === 'x' || k === 'X') { mode = 3 - mode; modes(); play('tick'); } else if (k === 'c' || k === 'C') peel(1); else if (k === 'z' || k === 'Z') peel(-1); else if (k === 'h' || k === 'H') $('.hint').click();
