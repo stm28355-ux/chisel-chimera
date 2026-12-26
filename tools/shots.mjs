@@ -39,7 +39,7 @@ const CHECK = `(() => {
     if (fixed && !(clip && clip !== document.body && fixed.contains(clip)) && (r.bottom > H + 1 || r.top < -1)) out.push(name + ' 窓が画面の縦から出る');
     if (['hidden', 'clip'].includes(cs.overflowX) && el.scrollWidth > el.clientWidth + 1 && el.textContent.trim()) out.push(name + ' 文字が切れる');
     // ボタンの文字が、ふち（枠の線の内側）から出ていないか（切れずに重なる字は、上の「文字が切れる」では出ない）
-    const btn = el.closest('button');
+    const btn = el.closest('.tag') ?? el.closest('button'); // 地図の名札は、自分の白い板を持つ（押す所の穴より広くてよい）
     if (btn && !el.querySelector('canvas, img')) for (const n of el.childNodes) { if (n.nodeType !== 3 || !n.textContent.trim()) continue; const q = document.createRange(); q.selectNodeContents(n); const t = q.getBoundingClientRect(); const b = btn.getBoundingClientRect(); const c = getComputedStyle(btn); const over = Math.max(b.left + parseFloat(c.borderLeftWidth) - t.left, t.right - (b.right - parseFloat(c.borderRightWidth))); if (over > 0.5) out.push(name + ' 「' + n.textContent.trim() + '」がボタンのふちから出る ' + over.toFixed(1) + 'px'); }
     const fs = parseFloat(cs.fontSize);
     if (fs < 10 && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) out.push(name + ' 文字が小さい ' + fs + 'px');

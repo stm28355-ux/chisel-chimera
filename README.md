@@ -10,7 +10,7 @@
 ## 中身
 
 - 石 21（朝・昼・夕・夜の面に5つずつ、まん中に1つ）：`src/core/stones.js`（`tools/gen.mjs` で作る）
-- 古い字 13：`src/core/clues.js`（決まり）・`src/core/ideas.js`（言い当ての3択）・`src/gfx/glyphs.js`（形）
+- 古い字 13：`src/core/clues.js`（決まり）・`src/core/ideas.js`（外れの考え。言い当ての並び4つは、これで選ぶ）・`src/gfx/glyphs.js`（形）
 - 獣 21：`src/core/beasts.js`（受け持ち）・`src/gfx/build.js`（形）・`src/gfx/glaze.js`（色）
 - 進み方・手数・保存：`src/core/game.js`。金になる手数：`src/core/par.js`（`tools/par.mjs` で測る）
 - 画面：`src/ui/`（彫る `carve.js`・地図 `map.js`・帖 `book.js`）、立体の絵：`src/gfx/`

@@ -55,16 +55,17 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
       return { text: '数字は「その列に 獣が何マスいるか」。横の面とも合わせて決める' };
     }
     const u = GLYPHS.find((k) => !s.read[k] && S.clues.some((c) => c?.k === k) && G.choices(s, k)); if (u) return { text: `証拠が そろった。石碑の「読めた！」で、「${GLYPH[u]}」の列を当てる`, read: u };
-    if (R.name === 'kame' && first) { if (!R.started) return { text: 'ピヨスナが手つだう。残り1マスになった列を、ひとりでに仕上げる' }; if (!flags.swiped) return { text: 'ならんだマスは、なぞると 一手で割れる' }; if (!flags.drilled) return { text: '長くおすと、おくのマスまで 一手で割れる' }; if (!flags.peeled) return { text: TOUCH ? '「めくる」で、石を1枚ずつめくって中を見る' : 'ホイールで、石を1枚ずつめくって中を見る' }; }
+    if (R.name === 'kame' && first) { if (!R.started) return { text: `ピヨスナが手つだう。${limitText('piyo', s.done.piyo?.gold)}の列を、ひとりでに仕上げる` }; if (!flags.swiped) return { text: 'ならんだマスは、なぞると 一手で割れる' }; if (!flags.drilled) return { text: '長くおすと、おくのマスまで 一手で割れる' }; if (!flags.peeled) return { text: TOUCH ? '「めくる」で、石を1枚ずつめくって中を見る' : 'ホイールで、石を1枚ずつめくって中を見る' }; }
     if (R.name === 'toguro' && first && !s.read.hebi) return { text: '朱い字は、まだ読めない古い字。その列がぜんぶ決まると、石碑に証拠がのこる' };
     const t = tip(); if (t) return { text: t };
     if (!R.started && G.beastsOf(s).length > G.SLOTS(R.name)) return { text: '連れていく獣は、はじめの一手まで入れかえられる' };
+    const left = a.reduce((q, c, i) => q + (!c && G.stoneOf(R.name).T[i] === 1 ? 1 : 0), 0); if (left <= 2 && R.name !== 'piyo') { const L = S.lines.filter((l) => S.clues[l.i] && G.linesReady(s, l.i)).map((l) => l.i); if (L.length) return { text: 'あと少し。のこりの石は、光っている列にある', lines: L }; }
     const n = G.readyLines(s); return { text: n ? `いま 決まるマスのある列が ${n}本` : 'いま読める字だけでは 決まらない。証拠をくらべる' };
   }
   let hintLines = [];
   const tell = (text, sec = 3.2) => { notice = { text, until: qt + sec }; say(); };
   function say() { const c = coach(); const t = notice?.text ?? c.text; $('.say').textContent = t; $('.say').hidden = !t; $('.say').classList.toggle('hot', !!notice); hintLines = c.lines ?? []; $('.stele').classList.toggle('call', !!c.read && !open); glow(); }
-  function glow() { if (!v.block) return; const m = new Map(); for (const i of hintLines) m.set(i, 2); if (beastHot && !CASE.includes(beastHot)) for (const i of zoneOf(st(), beastHot)) m.set(i, 3); if (hover) m.set(hover.li, 1); v.block.glow(m, press ? -1 : hover?.li ?? -1); }
+  function glow() { if (!v.block) return; const m = new Map(); for (const i of hintLines) m.set(i, 2); if (beastHot && !CASE.includes(beastHot)) for (const i of zoneOf(st(), beastHot)) if (knows()(st().clues[i].k) && look(st(), v.block.cells, i).open) m.set(i, 3); if (hover) m.set(hover.li, 1); v.block.glow(m, press ? -1 : hover?.li ?? -1); }
   const tile = (c, px = 56) => { const k = knows(); return `<img alt="${GLYPH[c.k]}" src="${glyphURL(c, c.k === 'n' ? INK.n : k(c.k) ? INK.read : INK.no, 112)}" width="${px}" height="${px}">`; };
   // 見ている列：広い画面では、石のすぐ右（指した高さ）に出す。せまい画面では、下の道具の間
   let my = 0, aside = null;
@@ -83,7 +84,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
       const act = say3 ? `<div class="ask">${C.map((c, i) => `<button data-act="guess:${k}:${i}" aria-label="${i + 1}つ目の並び">${proofHTML(k, c)}</button>`).join('')}</div>` : C ? `<button class="eureka" data-act="read:${k}">読めた！</button>` : `<small class="wait">${wrong?.k === k ? '×の並びは ちがった。つぎの証拠を待つ' : E.length ? 'もう少し 証拠がいる' : 'この字の列が ぜんぶ決まると、証拠がのこる'}</small>`;
       return i > 2 ? '' : `<div class="rune" data-k="${k}"><div class="head">${`<img alt="${GLYPH[k]}" src="${glyphURL(lens(k).d === undefined ? { k } : { k, d: S.clues.find((x) => x?.k === k).d }, INK.no, 112)}">`}<span>${say3 ? '同じ決まりの列は、どれ？' : 'この字の列は…？'}</span></div><div class="proofs">${list.map((e, j) => proofHTML(k, e, `${j >= list.length - (fresh[k] ?? 0) ? 'new' : ''} ${again(e) ? 'again' : ''}`)).join('') + no.map((e) => proofHTML(k, e, 'ng')).join('') || '<em></em><em></em><em></em>'}</div>${act}</div>`; };
     box.innerHTML = `${un.map(part).join('')}${rd.length ? `<ul class="known">${rd.map((k) => `<li><img alt="${GLYPH[k]}" src="${glyphURL({ k, d: IDEAS[k].num ? S.clues.find((x) => x?.k === k).d : undefined }, INK.read, 112)}"><span>${mean(k)}</span></li>`).join('')}</ul>` : ''}`;
-    box.dataset.n = un.length;
+    box.dataset.n = un.length; box.classList.toggle('asking', !!open && !!G.choices(s, open)); box.classList.toggle('full', rd.length > 6 && un.length > 0);
   }
   function crew() {
     const s = get(), R = s.run; const swap = !R.started && G.beastsOf(s).filter((b) => b !== R.name).length > R.party.length;
@@ -92,7 +93,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   }
   const crewPics = () => { for (const m of el.querySelectorAll('.mate, .tray button[data-id]')) { const u = faces.url(m.dataset.id); const im = m.querySelector('img'); if (im.src !== u) im.src = u; } };
   // 石が、右の石碑・左の獣・下の道具にかくれないように、目の真ん中をずらす
-  function fit() { const low = v.H < 480, tall = v.W < v.H && v.W < 700, z = v.Z; v.setInset(tall ? { t: 140, b: 178 + v.H * 0.3, l: 76, r: 0 } : low ? { t: 40, b: 64, l: 92, r: 236 } : v.W < 1240 ? { t: 66, b: 104, l: 150, r: 256 } : { t: 66 * z, b: 104 * z, l: 0, r: 0 }); }
+  function fit() { const low = v.H < 480, tall = v.W < v.H && v.W < 700, z = v.Z; v.setInset(tall ? { t: 196, b: 178 + v.H * 0.3, l: 0, r: 0 } : low ? { t: 40, b: 64, l: 92, r: 236 } : v.W < 1240 ? { t: 66, b: 104, l: 150, r: 256 } : { t: 66 * z, b: 104 * z, l: 0, r: 0 }); }
   function place() { fit(); el.classList.toggle('fly', !v.arrived && v.mode === 'carve'); const flat = v.W < 1000 || v.H < 480 || v.W < v.H; el.classList.toggle('flat', flat); el.querySelectorAll('.mate').forEach((m, i) => { if (flat) { m.style.transform = ''; return; } const p = v.seatOf(i); if (!p) return; const q = v.toUi(p); const x = Math.max(86, Math.min(v.UW - 86, q.x)); m.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.min(v.UH - 190, q.y))}px) translate(-50%, 0)`; }); }
   function tray() {
     const s = get(), R = s.run; const t = $('.tray'); t.hidden = slot < 0; if (slot < 0) return; const have = G.beastsOf(s).filter((b) => b !== R.name); faces.want(have, crewPics);
@@ -107,12 +108,12 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   function showHit(last, name) {
     busy = true; let t = 0; const S = st(); const col = GLAZE[name];
     last.ok.forEach((id, i) => { at(t + i * 0.045, () => { resolveCell(id, last.v, col); play(last.v === 1 ? 'crack' : 'polish', i); }); }); t += last.ok.length * 0.045;
-    if (last.bad >= 0) { at(t + 0.02, () => { play('wrong'); const T = G.stoneOf(name).T; if (!v.block) return; tell(`そこは ${T[last.bad] === 2 ? '獣' : '石'}だった。のみが 1本おれて ＋${G.MISS}手`); v.block.resolve(last.bad, T[last.bad]); v.block.shake(last.bad, 2.2); for (const i of last.ok.slice(-2)) v.block.shake(i, 0.8); shown = null; tally(); $('.blades').classList.remove('hit'); void $('.blades').offsetWidth; $('.blades').classList.add('hit'); el.classList.remove('jolt'); void el.offsetWidth; el.classList.add('jolt'); }); t += 0.4; }
+    if (last.bad >= 0) { at(t + 0.02, () => { play('wrong'); const T = G.stoneOf(name).T; if (!v.block) return; tell(`そこは ${T[last.bad] === 2 ? '獣' : '石'}だった。のみが 1本おれて ${G.MISS}手ぶん`); v.block.resolve(last.bad, T[last.bad]); v.block.shake(last.bad, 2.2); for (const i of last.ok.slice(-2)) v.block.shake(i, 0.8); shown = null; tally(); $('.blades').classList.remove('hit'); void $('.blades').offsetWidth; $('.blades').classList.add('hit'); el.classList.remove('jolt'); void el.offsetWidth; el.classList.add('jolt'); }); t += 0.4; }
     tail(last, name, t);
   }
   // 獣のつながりと、手の後始末
   function tail(last, name, t) {
-    const col = GLAZE[name]; let ch = last.ok.length; const gap = Math.min(0.36, 3.0 / Math.max(1, last.waves.length)), FLY = 0.24; if (last.waves.length) t += 0.12; // 獣がはねて光を飛ばし、FLY 秒後に石へとどく
+    const col = GLAZE[name]; let ch = last.g ? 0 : last.ok.length; const gap = Math.min(0.36, 3.0 / Math.max(1, last.waves.length)), FLY = 0.24; if (last.waves.length) t += 0.12; // 獣がはねて光を飛ばし、FLY 秒後に石へとどく
     for (const w of last.waves) { const start = t; w.forEach((a, j) => { const tt = start + (j / w.length) * gap * 0.75; at(tt, () => { if (!v.block) return; v.hop(a.beast, 0.9); v.shoot(a.beast, a.cells.map((f) => f.id), GLAZE[a.beast], FLY); const m = el.querySelector(`.mate[data-id="${a.beast}"]`); if (m) { m.classList.remove('go'); void m.offsetWidth; m.classList.add('go'); } }); at(tt + FLY, () => { if (!v.block) return; const g = new Map([[a.i, 3]]); v.block.glow(g, a.i); a.cells.forEach((f, q) => resolveCell(f.id, f.v, GLAZE[a.beast], q)); ch += a.cells.length; play('chain', a.chain); chainShow(ch); }); }); t = start + gap; } if (last.waves.length) t += FLY;
     if (last.chain >= 12) { at(t, () => { play('big', Math.floor(last.chain / 8)); $('.chain').classList.add('big'); }); t += 0.3; }
     at(t + 0.05, () => { busy = false; if (v.block) v.block.clues(knows()); shown = null; tally(); glow(); row(); if (last.found) { const s = get(); const fresh = {}; for (const k of GLYPHS) fresh[k] = Math.max(0, (s.seen[k]?.length ?? 0) - (seenN[k] ?? 0)); stele(fresh); if (Object.entries(fresh).some(([k, n]) => n && !s.read[k])) { play('proof'); wrong = null; stele(fresh); } } else if (last.same?.length && !last.g) { stele({}, last.same); tell('前と 同じ証拠だった', 2); } countSeen(); say(); });
@@ -129,7 +130,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   function finish(name, last) {
     if (!v.block) return; el.classList.add('done'); hover = null; hintLines = []; v.block.setCut({ k: 0 }); v.go('wake', { len: 1.1 }); v.wake(name); play('wake'); if (last.gold) at(1.6, () => play('gold'));
     at(1.0, () => { const s = get(), R = s.run, d = s.done[name]; const g = G.goldOf(name); const b = $('.ribbon'); b.hidden = false; b.className = 'ribbon ok';
-      b.innerHTML = `<div class="who"><b>${BEAST[name]}</b><span>が 目をさました</span></div><div class="got">${BEASTS[name] ? `<span class="role">${ROLE[name]}、${limitText(name, d.gold)} 仕上げる</span>` : '<span class="role">これで 21ぴき みんなが起きた</span>'}<span class="cnt"><b>${R.hands}</b>手　つながり <b>${R.best}</b></span>${d.gold ? `<span class="au"><i class="star on"></i>金の獣${last.gold && BEASTS[name] ? '：受け持ちが広がった' : ''}</span>` : `<span class="au no"><i class="star"></i>${g}手までで 金の獣</span>`}</div><div class="btns"><button data-act="again">もう一度 彫る</button><button data-act="out" data-main>地図へ</button></div>`; });
+      b.innerHTML = `<div class="who"><b>${BEAST[name]}</b><span>が 目をさました</span></div><div class="got">${BEASTS[name] ? `<span class="role">つぎの石から 手つだう：${ROLE[name]}、${limitText(name, d.gold)}</span>` : '<span class="role">これで 21ぴき みんなが起きた</span>'}<span class="cnt"><b>${R.hands}</b>手　つながり <b>${R.best}</b></span>${d.gold ? `<span class="au"><i class="star on"></i>金の獣${last.gold && BEASTS[name] ? '：受け持ちが広がった' : ''}</span>` : `<span class="au no"><i class="star"></i>${g}手までで 金の獣</span>`}</div><div class="btns"><button data-act="again">もう一度 彫る</button><button data-act="out" data-main>地図へ</button></div>`; });
   }
   function shut() { play('shut'); el.classList.add('done'); v.block?.setCut({ k: 0 }); const b = $('.ribbon'); b.hidden = false; b.className = 'ribbon ng'; b.innerHTML = `<div class="who"><b>のみが 折れた</b><span>石は もとにもどる。読めた字と証拠は のこる</span></div><div class="btns"><button data-act="out">地図へ</button><button data-act="again" data-main>もう一度 彫る</button></div>`; }
 
@@ -140,7 +141,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   function guess(k, i) {
     flush(); const n = get().run.name; const s = send(['guess', k, Number(i)]); if (s.last.k !== 'guess') return; note('盤', `言い当て:${k}:${i}:${s.last.ok ? '○' : '×'}`); open = null;
     if (s.last.ok) { wrong = null; stele(); crew(); showRead(s.last, n); return; }
-    play('nope'); wrong = { k }; stele(); tell('ちがう並びだった。証拠を もう一度くらべる');
+    play('nope'); wrong = { k }; stele(); tally(); crew(); tell(`ちがう並びだった。＋${G.NOPE}手`);
   }
   function begin(e) {
     const h = v.block?.pick(v.rayAt(e.clientX, e.clientY)); if (!h) return null; const val = e.button === 2 ? 3 - mode : mode; const a = v.block.cells;

@@ -65,4 +65,4 @@ test('字が読めたら、手数なしで、その字の列から獣がつな�
   let n = 0; for (const [name, k] of Object.entries(G.INTRO)) { let s = G.newGame(5); for (const m of G.ORDER) { if (m === name) break; s.done[m] = { hands: 20, gold: true }; if (G.INTRO[m]) s.read[G.INTRO[m]] = true; } s = act(s, ['open', name]); let g = 0; while (!s.run.over && !choices(s, k) && g++ < 80) { const h = nextStroke(s, true); if (!h) break; s = act(s, ['hit', h.v, h.cells, h.axis]); } const c = !s.run.over && choices(s, k); if (!c) continue; const t = act(s, ['guess', k, c.findIndex((x) => x.ok)]); assert.equal(t.run.hands, s.run.hands); if (t.last.chain > 0) n++; }
   assert.ok(n >= 6, `${n}`);
 });
-test('まちがえた手は、手数が多くかかる', () => { const s = act(newGame(1), ['open', 'piyo']); const { T } = stoneOf('piyo'); const id = T.indexOf(2); const t = act(s, ['hit', 1, [id], 0]); assert.equal(t.run.hands, 1 + G.MISS); assert.equal(t.run.miss, 1); });
+test('まちがえた手は、手数が多くかかる', () => { const s = act(newGame(1), ['open', 'piyo']); const { T } = stoneOf('piyo'); const id = T.indexOf(2); const t = act(s, ['hit', 1, [id], 0]); assert.equal(t.run.hands, G.MISS); assert.equal(t.run.miss, 1); });

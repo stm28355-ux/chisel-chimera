@@ -12,7 +12,8 @@ import { rand } from './rng.js';
 export const SAVE_VERSION = 1;
 export const LIVES = 5; // のみの刃。打ちまちがえると1つ欠け、なくなると石がとじる
 export const HINT = 2; // ヒントの手数
-export const MISS = 2; // まちがえた手に足される手数
+export const MISS = 3; // まちがえた一手は、3手ぶんかかる
+export const NOPE = 1; // 言い当てをはずすと、かかる手数
 const cacheS = new Map();
 export const stoneOf = (name) => { if (!cacheS.has(name)) { const st = prepare(STONES[name]); cacheS.set(name, { st, T: truth(st) }); } return cacheS.get(name); };
 export const goldOf = (name) => PAR[name] ?? 99;
@@ -55,24 +56,34 @@ function note(s, run, before) {
   }
   return { seen, add, same };
 }
-// 言い当て：4つの並びから「この字の列」を選ぶ。証拠と合う考えなら、どれでも同じ1つに行きつく。まだ選べない時は null
-// 返す物：[{ p, n, d, q, ok }]（q は、ふたごのもう1本）
+// 言い当て：4つの並びから「この字の列」を選ぶ。まだ選べない時は null。返す物：[{ p, n, d, q, ok }]（q は、ふたごのもう1本）
+// 公平さ：証拠と食い違わない考え（読めた字の意味や「獣は1〜2マス」も）で合う はずれ があるなら、正しい並びも、その考えに合う。だから、一番多くの考えに合う並びが、いつも正しい
 export function choices(s, k) {
   const E = s.seen[k] ?? []; if (s.read[k] || E.length < 2) return null; const no = s.no?.[k] ?? [];
   if (s.wrong[k] === E.length && !(s.run && !s.run.over && !nextStroke(s, true))) return null; // はずれた後は、新しい証拠が出るまで待つ（ほかに打てる手がなければ、すぐ選び直せる）
-  const K = KINDS[k], num = !!K.num, same = Object.entries(IDEAS).filter(([id, v]) => id !== k && !!v.num === num && !s.read[id]);
-  if (same.filter(([, v]) => !v.t(E)).length < 2) return null;
+  const K = KINDS[k], num = !!K.num, same = Object.entries(IDEAS).filter(([id, v]) => id !== k && !!v.num === num);
+  if (same.filter(([id, v]) => !s.read[id] && !v.t(E)).length < 2) return null;
   let z = E.length * 31 + no.length * 101 + k.length * 7 + k.charCodeAt(0); const r = () => { const [v, n] = rand(z); z = n; return v; }; const pick = (l) => l.splice(Math.floor(r() * l.length), 1)[0];
   const mix = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
   const n = Math.min(5, Math.max(4, ...E.map((e) => e.n))); const all = Array.from({ length: (1 << n) - 1 }, (_, i) => i + 1); const near = (x, y) => bits(x ^ y);
   if (K.group) { const P = all.filter((p) => bits(p) > 1 && bits(p) < n); const c = pick(P); const out = [{ p: c, q: c, n, ok: true }]; const W = P.filter((p) => p !== c); for (let i = 0; i < 3; i++) { const p = pick(W); const Q = P.filter((q) => q !== p && near(p, q) <= 2); out.push({ p, q: pick(Q), n, ok: false }); } return mix(out); }
-  const alive = same.filter(([, v]) => v.t(E) && no.every((e) => !v.t([e]))).map(([, v]) => v), dead = same.filter(([, v]) => !v.t(E)).map(([, v]) => v);
+  const range = (f) => { const L = E.map((e) => f(e.p, e.n)); const lo = Math.min(...L), hi = Math.max(...L); return (p) => { const v = f(p, n); return v >= lo && v <= hi; }; };
+  const alive = [...same.filter(([, v]) => v.t(E) && no.every((e) => !v.t([e]))).map(([, v]) => (p, d) => v.t([{ p, n, d, a: '' }])), range((p) => bits(p)), range((p, m) => m - bits(p))], dead = same.filter(([, v]) => !v.t(E)).map(([, v]) => v);
+  if (k === 'sakasa') { // 「dマス ではない」：はずれは、どれも「ちょうど dマス」。数を1つずつ変えて、仲間はずれ探しにならないようにする
+    const sat = (p, d) => alive.map((f) => !!f(p, d)); const free = (p, d) => ![...E, ...no].some((e) => e.p === p && e.n === n && e.d === d); let top = null;
+    for (const d of [1, 2, 3]) for (const c of all) { if (bits(c) === d || bits(c) > 3 || !free(c, d)) continue; const C = sat(c, d); const v = C.filter(Boolean).length + r() * 1.5; if (top && v <= top.v) continue; const out = [1, 2, 3].map((x) => mix(all.filter((p) => bits(p) === x && p !== c && free(p, x) && sat(p, x).every((y, i) => !y || C[i])))[0]); if (out.every(Boolean)) top = { v, l: [{ p: c, n, d, ok: true }, ...out.map((p, i) => ({ p, n, d: i + 1, ok: false }))] }; }
+    if (top) return mix(top.l);
+  }
   const used = (p, d) => [...E, ...no].some((e) => e.p === p && e.n === n && e.d === d); let best = null;
   for (const d of num ? mix([1, 2, 3]) : [undefined]) {
-    const hit = (l, p) => l.filter((v) => v.t([{ p, n, d, a: '' }])).length;
-    const yes = all.filter((p) => K.ok(p, n, d) && !used(p, d)).map((p) => ({ p, v: hit(alive, p) + r() * 0.5 })).sort((x, y) => y.v - x.v); if (!yes.length) continue; const c = yes[0].p;
-    const bad = all.filter((p) => !K.ok(p, n, d) && !used(p, d)).map((p) => ({ p, v: -3 * hit(alive, p) + hit(dead, p) * 0.5 - near(p, c) * 0.4 + r() * 0.8 })).sort((x, y) => y.v - x.v); if (bad.length < 3) continue;
-    const v = yes[0].v - (seenD(E, d) ? 0 : 0.6); if (!best || v > best.v) best = { v, l: [{ p: c, n, d, ok: true }, ...bad.slice(0, 3).map((x) => ({ p: x.p, n, d, ok: false }))] };
+    const fit = new Map(all.map((p) => [p, alive.map((f) => !!f(p, d))])); const inside = (p, c) => fit.get(p).every((x, i) => !x || fit.get(c)[i]); const sum = (p) => fit.get(p).filter(Boolean).length;
+    const bads = all.filter((p) => !K.ok(p, n, d) && !used(p, d));
+    for (const c of all) {
+      if (!K.ok(c, n, d) || used(c, d)) continue; const L = bads.filter((p) => inside(p, c)).map((p) => ({ p, v: dead.filter((v) => v.t([{ p, n, d, a: '' }])).length * 0.3 - near(p, c) * 0.4 + sum(p) * 0.25 + r() * 1.6 })).sort((x, y) => y.v - x.v); if (L.length < 3) continue;
+      // はずれの獣の数を散らす：1つだけ数がちがう物・一番多い物・一番少ない物が、いつも答えにならないように
+      const C = bits(c), out = []; const take = (f) => { const i = L.findIndex((x) => f(bits(x.p))); if (i >= 0 && out.length < 3) out.push(L.splice(i, 1)[0].p); }; const w = r(); if (w < 0.6) take((q) => q === C); if (r() < 0.6) take((q) => (w < 0.5 ? q > C : q < C)); while (out.length < 3) { const o = out.map(bits); if (out.length === 2 && o[0] === o[1] && o[0] !== C && L.some((x) => bits(x.p) !== o[0])) take((q) => q !== o[0]); else take(() => true); }
+      const v = sum(c) + (seenD(E, d) ? 0.6 : 0) + r() * 1.5; if (!best || v > best.v) best = { v, l: [{ p: c, n, d, ok: true }, ...out.map((p) => ({ p, n, d, ok: false }))] };
+    }
   }
   return best && mix(best.l);
 }
@@ -80,6 +91,7 @@ const seenD = (E, d) => d === undefined || E.some((e) => e.d === d);
 // ヒント：いま読める字で決まる列を1つ。数字 → 古い字の順、のこりの少ない列から
 // いま、その列の字だけで決まるマスがある列の数（迷った時の目安。どの列かは言わない）
 export const readyLines = (s) => { const { st } = stoneOf(s.run.name), kn = knowsOf(s), c = Uint8Array.from(s.run.cells); let n = 0; for (const l of st.lines) if (st.clues[l.i] && forced(st, c, l.i, kn)?.length) n++; return n; };
+export const linesReady = (s, i) => forced(stoneOf(s.run.name).st, Uint8Array.from(s.run.cells), i, knowsOf(s)).length > 0;
 export function findHint(s) {
   const { st } = stoneOf(s.run.name); const a = Uint8Array.from(s.run.cells); const know = knowsOf(s); let best = null;
   for (const l of st.lines) { const c = st.clues[l.i]; if (!c) continue; const F = forced(st, a, l.i, know); if (!F.length) continue; const v = (c.k === 'n' ? 0 : 10) + look(st, a, l.i).open - F.length * 0.5; if (!best || v < best.v) best = { v, i: l.i, cells: F.map((f) => f.id) }; }
@@ -96,7 +108,7 @@ export function act(s, a) {
   }
   if (k === 'guess') {
     const c = choices(s, a[1])?.[a[2]]; if (!c) return s; const g = a[1];
-    if (!c.ok) return { ...s, no: { ...s.no, [g]: [...(s.no?.[g] ?? []), c] }, wrong: { ...s.wrong, [g]: s.seen[g].length }, last: { k, ok: false, g, c } };
+    if (!c.ok) return { ...s, run: s.run && !s.run.over ? { ...s.run, hands: s.run.hands + NOPE, started: true } : s.run, no: { ...s.no, [g]: [...(s.no?.[g] ?? []), c] }, wrong: { ...s.wrong, [g]: s.seen[g].length }, last: { k, ok: false, g, c } };
     const n = { ...s, read: { ...s.read, [g]: true }, run: s.run?.hint?.read === g ? { ...s.run, hint: null } : s.run }; const last = { k, ok: true, g, c, v: 1, waves: [], chain: 0 }; if (!s.run || s.run.over) return { ...n, last };
     // 読めた字の列を、獣たちが一度に見る
     const { st } = stoneOf(s.run.name); const cells = Uint8Array.from(s.run.cells), before = Uint8Array.from(cells); const rip = ripple(st, cells, [], partyOf(n), knowsOf(n), BEASTS, -1, st.lines.filter((l) => st.clues[l.i]?.k === g).map((l) => l.i));
@@ -114,7 +126,7 @@ export function act(s, a) {
   for (const id of a[2]) { if (cells[id]) continue; if (T[id] === a[1]) { cells[id] = a[1]; ok.push(id); } else { cells[id] = T[id]; bad = id; break; } }
   if (!ok.length && bad < 0) return s;
   const rip = ok.length ? ripple(st, cells, ok, partyOf(s), knowsOf(s), BEASTS, a[3] ?? -1) : { waves: [], chain: 0 };
-  const miss = bad >= 0; const run = { ...R, started: true, hands: R.hands + 1 + (miss ? MISS : 0), miss: R.miss + (miss ? 1 : 0), best: Math.max(R.best, rip.chain) };
+  const miss = bad >= 0; const run = { ...R, started: true, hands: R.hands + (miss ? MISS : 1), miss: R.miss + (miss ? 1 : 0), best: Math.max(R.best, rip.chain) };
   return settle(s, run, cells, before, { k, v: a[1], ok, bad, waves: rip.waves, chain: rip.chain });
 }
 // 手の後始末：彫り終えたか・石がとじたか・証拠

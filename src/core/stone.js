@@ -1,6 +1,7 @@
 // 石1つの形・列・状態と、読み（決まる所を出す）。純粋な関数だけ。
 // マスの番号 id = x + nx*(y + ny*z)。x は右、y は上、z は手前。状態：0 まだ・1 割れた（石）・2 みがいた（体）
 import { KINDS, patterns } from './clues.js';
+import { glyphsBefore } from './world.js';
 
 export const idOf = (dim, x, y, z) => x + dim[0] * (y + dim[1] * z);
 export const posOf = (dim, id) => [id % dim[0], Math.floor(id / dim[0]) % dim[1], Math.floor(id / (dim[0] * dim[1]))];
@@ -31,8 +32,9 @@ export function prepare(def) {
   const clues = lines.map((l) => def.clues[l.i] ?? null);
   const order = lines.map((l) => (clues[l.i]?.s ? [...l.cells].reverse() : l.cells)); // 読む順
   const groups = [0, 1, 2].map((a) => lines.filter((l) => l.axis === a && clues[l.i]?.k === 'futago').map((l) => l.i));
-  // 0 の列は考える所がないので、石を台に置いた時にくずれる（keep の石＝始めの2つは、自分で割って覚える）
-  const zero = def.keep ? [] : [...new Set(lines.filter((l) => clues[l.i]?.k === 'n' && clues[l.i].d === 0).flatMap((l) => l.cells))];
+  // 「ぜんぶ石」と書いてある列（0・石が列の長さ・かたまりが0こ。もう読める字だけ）は考える所がないので、石を台に置いた時にくずれる（keep の石＝始めの2つは、自分で割って覚える）
+  const old = def.keep || !def.name ? [] : glyphsBefore(def.name); const none = (c, n) => (c.k === 'n' && c.d === 0) || (c.k === 'ishi' && c.d === n && old.includes('ishi')) || (c.k === 'nawa' && c.d === 0 && old.includes('nawa'));
+  const zero = def.keep ? [] : [...new Set(lines.filter((l) => clues[l.i] && none(clues[l.i], l.n)).flatMap((l) => l.cells))];
   return { ...def, size: at.length, lines, at, clues, order, groups, zero };
 }
 export const fresh = (st) => { const s = new Uint8Array(st.size); for (const id of st.peek ?? []) s[id] = 2; for (const id of st.zero ?? []) s[id] = 1; return s; };

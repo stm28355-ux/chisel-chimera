@@ -55,7 +55,7 @@ function make(name, seed) {
     if (!put(G, nG)) return null;
   }
   for (let i = 0; i < nOld; i++) put(olds[Math.floor(r() * olds.length)], 1);
-  const build = () => prepare({ ...v, keep: name === 'piyo' || name === 'kame', clues: cl, peek });
+  const build = () => prepare({ ...v, name, keep: name === 'piyo' || name === 'kame', clues: cl, peek });
   let st = build(); let res = solve(st, fresh(st), () => true);
   for (let g = 0; g < 60 && !res.done; g++) { // 解けなければ、決まらない所の古い字を数字へ戻す
     const bad = lines.filter((l) => cl[l.i].k !== 'n' && l.cells.some((id) => !res.s[id])); if (!bad.length) return null;
@@ -73,9 +73,13 @@ function make(name, seed) {
     if (ok && G) { const s1 = solve(t, fresh(t), (x) => x !== G); const E = evidence(t, s1.s, G); let open = 0; for (const x of s1.s) if (!x) open++; if (E.length < (G === 'futago' ? 2 : 3) || fitIdeas(E, G).length > (G === 'futago' ? 14 : 6) || open / t.size < Math.min(0.1, lastNeed)) ok = false; else lastNeed = Math.max(lastNeed, open / t.size); }
     if (!ok) cl[l.i] = c; else have--;
   }
-  // ただの 0 が並ぶと「見て割るだけ」になる。後の面では、同じ意味の古い字（石が 列の長さ・かたまりが0こ）に着せかえる
-  if (k !== 0) for (const l of lines) { const c = cl[l.i]; if (c?.k !== 'n' || c.d !== 0) continue; const w = ['ishi', 'nawa'].filter((x) => olds.includes(x) && x !== G); if (w.length && r() < (k === 1 ? 0.4 : 0.6)) cl[l.i] = w[Math.floor(r() * w.length)] === 'ishi' ? { k: 'ishi', d: l.n } : { k: 'nawa', d: 0 }; }
-  // 夜の面には、数字が1つもない：のこった数字は「石が ○マス」に着せかえる（意味は同じなので、解け方は変わらない）
+  // 後の面では、数字を古い字に着せかえる（解ける物だけ。新しく覚えた字ほど多く）。夜の面には数字が1つもない：どの字でも解けない所だけ「石が ○マス」（数字と同じ意味）にする
+  if (k >= 2 || name === CORE) for (const l of shuffle(lines, r)) {
+    const c = cl[l.i]; if (c?.k !== 'n' || !c.d || (k !== 3 && r() < (name === CORE ? 0.25 : 0.45))) continue; let done = false;
+    const W = shuffle([...olds, ...olds.slice(-4), ...olds.slice(-4)].filter((x) => x !== 'futago' && x !== 'ishi' && x !== G), r); const tried = new Set();
+    for (const w of W) { if (tried.has(w)) continue; tried.add(w); const x = clueFor(w, l, B, r); if (!x) continue; cl[l.i] = x; const t = build(); if (!solve(t, fresh(t), () => true).done) continue; if (G) { const s1 = solve(t, fresh(t), (y) => y !== G); if (evidence(t, s1.s, G).length < (G === 'futago' ? 2 : 3)) continue; } done = true; break; }
+    if (!done) cl[l.i] = k === 3 ? { k: 'ishi', d: l.n - c.d } : c;
+  }
   if (k === 3) for (const l of lines) { const c = cl[l.i]; if (c?.k === 'n') cl[l.i] = { k: 'ishi', d: l.n - c.d }; }
   st = build();
   for (const l of lines) if (!cl[l.i]) delete cl[l.i];
@@ -90,7 +94,7 @@ function make(name, seed) {
   out.mix = Object.values(cl).reduce((o, c) => { o[c.k] = (o[c.k] ?? 0) + 1; return o; }, {});
   // 良さ：新しい字が要る・証拠が3〜5・考えが絞れる・いつも2か所以上で決まる
   let q = 0; if (G) { q += Math.min(out.need, 0.45) * 40 - Math.abs(out.ev - 4) * 1.5 - (out.fit.length - 1) * 5; if (out.need < 0.12) q -= 30; if (out.ev < 2) q -= 30; }
-  const zero = Object.values(cl).filter((c) => c.k === 'n' && c.d === 0).length; out.zero = zero; if (k !== 0) q -= (zero / have) * 60; const kinds = Object.keys(out.mix).length; q += kinds * 1.5 - (out.min < 2 ? 4 : 0) - have / lines.length * 20 + out.rounds * 1.2; out.q = q; return out;
+  const zero = Object.values(cl).filter((c) => c.k === 'n' && c.d === 0).length; out.zero = zero; const isi = (out.mix.ishi ?? 0) / have; if (k >= 2 || name === CORE) q -= Math.max(0, isi - 0.15) * 40; q -= (st.zero.length / st.size) * 14; const kinds = Object.keys(out.mix).length; q += kinds * 1.5 - (out.min < 2 ? 4 : 0) - have / lines.length * 20 + out.rounds * 1.2; out.q = q; return out;
 }
 // 人の通し：字 G は、証拠が3つそろうか行きづまったら読む（読めた字の列から、手数なしでつながる）。返す物：手数
 export function flow(st, T, party, G, r) {
@@ -103,9 +107,9 @@ export function flow(st, T, party, G, r) {
 }
 // 獣の組をいくつか試し、すぐ終わってしまう石を下げる
 function crews(o) {
-  const k = o.name === CORE ? 4 : sideOf(o.name); if (o.name === 'piyo' || o.name === 'kame') return o; const st = prepare({ ...voxels(o.name), clues: Object.fromEntries(Object.entries(o.clues).filter(([, c]) => c)), peek: [] }); const T = truth(st); const bs = beastsBefore(o.name); const r = rng(77); const H = [];
+  const k = o.name === CORE ? 4 : sideOf(o.name); if (o.name === 'piyo' || o.name === 'kame') return o; const st = prepare({ ...voxels(o.name), name: o.name, clues: Object.fromEntries(Object.entries(o.clues).filter(([, c]) => c)), peek: [] }); const T = truth(st); const bs = beastsBefore(o.name); const r = rng(77); const H = [];
   for (let i = 0; i < 32; i++) { const p = shuffle(bs, r).slice(0, SLOTS(o.name)).map((id) => ({ id })); H.push(flow(st, T, p, INTRO[o.name], r)); } H.sort((a, b) => a - b);
-  const want = [12, 16, 18, 18, 36][k]; o.crew = [H[0], H[4], H[16]]; o.q -= Math.max(0, 6 - H[0]) * 4 + Math.max(0, want * 0.6 - H[4]) * 3 + Math.max(0, want - H[16]) * 2; return o;
+  const want = [12, 16, 18, 20, 36][k]; o.crew = [H[0], H[4], H[16]]; o.q -= Math.max(0, 6 - H[0]) * 4 + Math.max(0, want * 0.6 - H[4]) * 3 + Math.max(0, want - H[16]) * 2; return o;
 }
 const job = ({ name, seeds }) => seeds.map((s) => make(name, s)).filter(Boolean).sort((a, b) => b.q - a.q).slice(0, 14).map(crews).sort((a, b) => b.q - a.q)[0] ?? null;
 if (process.argv[1] === fileURLToPath(import.meta.url) || !process.argv[1]) if (!worker(job)) {
