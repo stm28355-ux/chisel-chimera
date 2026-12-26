@@ -17,7 +17,7 @@ import { TITLE, letterCanvas } from './letters.js';
 const SIDEWAYS = ['kame', 'kaba', 'rakuda', 'ishikui', 'kubi', 'zou', 'jackal', 'gurifu']; // 左を向いた獣は、少し回して顔を見せる
 const PALE = new T.Color('#ffe9c8');
 const faceYaw = (n) => (SIDEWAYS.includes(n) ? 0.8 : 0.12);
-const SEAT = [[-8.5, -1.5], [-15.2, -9.2], [-8.6, -14.4], [-17.5, -19.5]]; // 連れてきた獣が立つ所（台のまわり）
+const SEAT = [[-8.5, -1.5], [-12.8, -10.4], [-8.6, -14.4], [-15.4, -22.5]]; // 連れてきた獣が立つ所（台のまわり）
 
 const lerp = (a, b, t) => a + (b - a) * t; const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 export function makeView(canvas) {
@@ -52,6 +52,12 @@ export function makeView(canvas) {
   const homeOf = (name) => { if (homes.has(name)) return homes.get(name); const sl = world.slot(name); const g = new T.Group(); g.position.copy(sl.p); g.rotation.y = sl.yaw; const d = Math.max(...STONES[name].dim); const st = mini(name); st.scale.setScalar((sl.size * 0.8) / d); st.position.z = name === CORE ? 0 : 0.9; st.visible = false; g.add(st); scene.add(g); const h = { g, stone: st, beast: null, want: false, k: (sl.size * 0.96) / d, name, side: sl.side }; homes.set(name, h); return h; };
   ORDER.forEach(homeOf);
   const party = []; const plinthG = new T.CylinderGeometry(1.55, 1.75, 0.8, 8), plinthM = stoneMat({ color: '#ffe4c4' }); let waking = null;
+  // 「よこ向き」「おく向き」の獣を連れている時：回る台の上に、その獣の色の両向き矢印を置く（石を回しても、どの向きか分かる）
+  const arrows = []; const ARROW = (() => { const L = 1.35, w = 0.13, h = 0.34, t = 0.42; const s = new T.Shape([[-L, 0], [-L + t, h], [-L + t, w], [L - t, w], [L - t, h], [L, 0], [L - t, -h], [L - t, -w], [-L + t, -w], [-L + t, -h]].map(([x, y]) => new T.Vector2(x, y))); const g = new T.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false }); g.rotateX(-Math.PI / 2); return g; })();
+  function axes(ids) {
+    for (const a of arrows.splice(0)) { a.removeFromParent(); a.material.dispose(); } if (!block) return; const s = block.root.scale.x; const [nx, , nz] = block.st.dim;
+    for (const [id, ax] of [['chou', 0], ['ido', 2]]) if (ids.includes(id)) for (const k of [1, -1]) { const m = new T.Mesh(ARROW, new T.MeshStandardMaterial({ color: GLAZE[id], roughness: 0.4 })); m.position.y = TABLE + 0.01; if (ax === 0) m.position.z = k * (nz * s / 2 + 0.55); else { m.position.x = k * (nx * s / 2 + 0.55); m.rotation.y = Math.PI / 2; } m.receiveShadow = true; site.turn.add(m); arrows.push(m); }
+  }
   const self = {
     T, scene, cam, R, env, world, site, shards, map, carve, later, get mode() { return mode; }, get arrived() { return fly >= 1; }, get block() { return block; }, get W() { return W; }, get H() { return H; }, get Z() { return Z; }, get UW() { return W / Z; }, get UH() { return H / Z; },
     setInset(o) { inset = { ...inset, ...o }; }, setSpeed(v) { speed = v; }, get speed() { return speed; },
@@ -60,7 +66,7 @@ export function makeView(canvas) {
       self.closeStone(); carve.side = name === CORE ? 0 : sideOf(name); placeSite(); env.set(name === CORE ? 'shin' : SIDES[carve.side].id); carve.yaw = carve.tYaw = 0.62; carve.pitch = carve.tPitch = 0.42;
       const st = prepare(STONES[name]); block = makeBlock(st, { color: '#12aaa2', reads, scale: 5.0 / Math.max(...st.dim, 4.4) }); block.root.position.y = TABLE; site.turn.add(block.root); block.set(cells, reads); return block;
     },
-    closeStone() { block?.dispose(); block = null; if (waking) { waking.root.removeFromParent(); waking = null; } },
+    closeStone() { axes([]); block?.dispose(); block = null; if (waking) { waking.root.removeFromParent(); waking = null; } },
     // 地図のようす。list：[{ name, open, done }]。anim なら、新しく開いた壁が落ちる
     showMap(list, anim = false) {
       for (const { name, open, done } of list) {
@@ -73,6 +79,7 @@ export function makeView(canvas) {
     hopHome(name, high = 0.9) { const b = homes.get(name)?.beast; if (b) { b.userData.jump = 1; b.userData.high = high; } },
     // 連れてきた獣（台のまわりの石の上に立つ）
     async setParty(ids) {
+      axes(ids);
       for (const p of party.splice(0)) p.root.removeFromParent();
       ids.forEach((id, i) => { const root = new T.Group(); const [x, z] = SEAT[i]; root.position.set(x, 0, z); const pl = new T.Mesh(plinthG, plinthM); pl.position.y = 0.3; pl.castShadow = pl.receiveShadow = true; root.add(pl); site.root.add(root); const q = { id, root, beast: null }; party.push(q); beastMesh(id).then((o) => { if (!party.includes(q)) return; const d = STONES[id].dim; o.scale.setScalar(3.1 / Math.max(d[0], d[1], d[2] * 0.9)); o.position.y = 0.7; o.rotation.y = Math.atan2(-x, 7 - z) * 0.75 + (SIDEWAYS.includes(id) ? 1.3 : 0); q.beast = o; root.add(o); }); });
     },

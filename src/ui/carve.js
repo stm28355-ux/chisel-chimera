@@ -12,13 +12,15 @@ import { note } from './playlog.js';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 const strip = (p, n, cls = '') => `<span class="strip ${cls}">${Array.from({ length: n }, (_, i) => `<i class="${p >> i & 1 ? 'b' : 'j'}"></i>`).join('')}</span>`;
-export const proofHTML = (k, e, cls = '') => `<span class="proof ${cls}">${e.d !== undefined ? `<b>${e.d}</b>` : ''}${strip(e.p, e.n)}</span>`;
+export const proofHTML = (k, e, cls = '') => `<span class="proof ${cls} ${e.q !== undefined ? 'pair' : ''}">${e.d !== undefined ? `<b>${e.d}</b>` : ''}${strip(e.p, e.n)}${e.q !== undefined ? strip(e.q, e.n) : ''}</span>`;
+const CASE = ['piyo', 'toguro', 'tsugai', 'kaba', 'zou', 'usagi', 'sasori', 'jackal', 'tako', 'mimi', 'gurifu']; // 列でなく、打ち方や流れで動く獣（光らせる列がない）
 export const zoneOf = (st, id) => { const B = BEASTS[id]; return st.lines.filter((l) => { const c = st.clues[l.i]; return c && [1, 2].some((by) => [1, 2, 3].some((size) => B.on(l, c, { chain: 99, by, size, axis: l.axis, known: 0 }))); }).map((l) => l.i); };
 
 export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   const el = document.createElement('section'); el.id = 'carve'; el.hidden = true; root.append(el);
   el.innerHTML = `
     <button class="knob back" data-act="back" aria-label="地図へもどる"><svg viewBox="0 0 24 24"><path d="M14 4 6 12l8 8" fill="none" stroke="currentColor" stroke-width="3.4"/></svg></button>
+    <button class="knob redo" data-act="redo" aria-label="はじめから彫り直す" hidden><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.300-5.200M17.500 2v5.500H12" fill="none" stroke="currentColor" stroke-width="3"/></svg><span>もう一度おすと はじめから</span></button>
     <div class="tally"><div class="hands"><b></b><small>手</small></div><div class="gold"></div><div class="blades"></div></div>
     <p class="say"></p><div class="chain" aria-hidden="true"></div>
     <div class="crew"></div><aside class="stele"></aside>
@@ -28,14 +30,14 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
       <button class="hint" data-act="hint"><span>ヒント</span><small>＋${G.HINT}手</small></button></footer>
     <div class="row"></div><div class="tray" hidden></div><div class="ribbon" hidden></div>`;
   const $ = (q) => el.querySelector(q); const cv = v.R.domElement;
-  let mode = 1, hover = null, press = null, turn = null, beastHot = null, open = null, wrong = null, slot = -1, busy = false, shown = null; const flags = { turned: false, peeled: false, drilled: false, swiped: false };
+  let mode = 1, hover = null, press = null, turn = null, beastHot = null, open = null, wrong = null, slot = -1, busy = false, shown = null, notice = null, sure = 0; const flags = { turned: false, peeled: false, drilled: false, swiped: false };
   const Q = []; let qt = 0; const at = (t, f) => { Q.push({ t: qt + t, f }); Q.sort((a, b) => a.t - b.t); };
   const flush = () => { while (Q.length) Q.shift().f(); };
   const knows = () => G.knowsOf(get()); const st = () => v.block?.st;
 
   // ---- 描く ----
   function tally() {
-    const R = get().run; $('.hands b').textContent = R.hands; const g = G.goldOf(R.name); const had = get().done[R.name]?.gold;
+    const R = get().run; $('.redo').hidden = !R.started || R.over; if (!sure) $('.redo').classList.remove('sure'); $('.hands b').textContent = R.hands; const g = G.goldOf(R.name); const had = get().done[R.name]?.gold;
     $('.gold').innerHTML = `<i class="star ${had ? 'on' : R.hands <= g ? '' : 'off'}"></i><b>${g}</b><small>手で金</small>`; $('.gold').classList.toggle('lost', R.hands > g && !had);
     $('.blades').innerHTML = Array.from({ length: G.LIVES }, (_, i) => `<i class="${i < G.LIVES - (shown?.miss ?? R.miss) ? '' : 'gone'}"></i>`).join(''); $('.blades').title = 'のみの刃。まちがえると1本おれる';
   }
@@ -47,12 +49,12 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
     if (R.hint && 'read' in R.hint) return { text: R.hint.read ? `「${GLYPH[R.hint.read]}」の字が読めると、先へ進める` : '見えている字を、もう一度くらべる' };
     const num = (d) => S.lines.filter((l) => S.clues[l.i]?.k === 'n' && S.clues[l.i].d === (d === 'all' ? l.n : 0) && look(S, a, l.i).open).map((l) => l.i);
     if (R.name === 'piyo' && first) {
+      if (R.hands >= 2 && !flags.turned) return { text: '石の外を引っぱると、石が回る。うらの面も見る' };
       const z = num(0); if (z.length) return { text: `0 の面は、おくまで ぜんぶ石。${LB}で割る`, lines: z };
       const f = num('all'); if (f.length) return { text: `数字が 列の長さと同じなら、ぜんぶ獣。${RB}でみがく`, lines: f };
-      if (!flags.turned) return { text: '石の外を引っぱると、石が回る' };
       return { text: '数字は「その列に 獣が何マスいるか」。横の面とも合わせて決める' };
     }
-    const u = GLYPHS.find((k) => !s.read[k] && S.clues.some((c) => c?.k === k) && G.choices(s, k)); if (u) return { text: `石碑の「読めた！」で、「${GLYPH[u]}」の意味を言い当てる`, read: u };
+    const u = GLYPHS.find((k) => !s.read[k] && S.clues.some((c) => c?.k === k) && G.choices(s, k)); if (u) return { text: `証拠が そろった。石碑の「読めた！」で、「${GLYPH[u]}」の列を当てる`, read: u };
     if (R.name === 'kame' && first) { if (!R.started) return { text: 'ピヨスナが手つだう。残り1マスになった列を、ひとりでに仕上げる' }; if (!flags.swiped) return { text: 'ならんだマスは、なぞると 一手で割れる' }; if (!flags.drilled) return { text: '長くおすと、おくのマスまで 一手で割れる' }; if (!flags.peeled) return { text: TOUCH ? '「めくる」で、石を1枚ずつめくって中を見る' : 'ホイールで、石を1枚ずつめくって中を見る' }; }
     if (R.name === 'toguro' && first && !s.read.hebi) return { text: '朱い字は、まだ読めない古い字。その列がぜんぶ決まると、石碑に証拠がのこる' };
     const t = tip(); if (t) return { text: t };
@@ -60,8 +62,9 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
     const n = G.readyLines(s); return { text: n ? `いま 決まるマスのある列が ${n}本` : 'いま読める字だけでは 決まらない。証拠をくらべる' };
   }
   let hintLines = [];
-  function say() { const c = coach(); $('.say').textContent = c.text; $('.say').hidden = !c.text; hintLines = c.lines ?? []; $('.stele').classList.toggle('call', !!c.read && !open); glow(); }
-  function glow() { if (!v.block) return; const m = new Map(); for (const i of hintLines) m.set(i, 2); if (beastHot) for (const i of zoneOf(st(), beastHot)) m.set(i, 3); if (hover) m.set(hover.li, 1); v.block.glow(m, press ? -1 : hover?.li ?? -1); }
+  const tell = (text, sec = 3.2) => { notice = { text, until: qt + sec }; say(); };
+  function say() { const c = coach(); const t = notice?.text ?? c.text; $('.say').textContent = t; $('.say').hidden = !t; $('.say').classList.toggle('hot', !!notice); hintLines = c.lines ?? []; $('.stele').classList.toggle('call', !!c.read && !open); glow(); }
+  function glow() { if (!v.block) return; const m = new Map(); for (const i of hintLines) m.set(i, 2); if (beastHot && !CASE.includes(beastHot)) for (const i of zoneOf(st(), beastHot)) m.set(i, 3); if (hover) m.set(hover.li, 1); v.block.glow(m, press ? -1 : hover?.li ?? -1); }
   const tile = (c, px = 56) => { const k = knows(); return `<img alt="${GLYPH[c.k]}" src="${glyphURL(c, c.k === 'n' ? INK.n : k(c.k) ? INK.read : INK.no, 112)}" width="${px}" height="${px}">`; };
   // 見ている列：広い画面では、石のすぐ右（指した高さ）に出す。せまい画面では、下の道具の間
   let my = 0, aside = null;
@@ -73,12 +76,12 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
     b.dataset.k = c ? (c.k === 'n' ? 'n' : knows()(c.k) ? 'read' : 'no') : 'none';
     b.innerHTML = `<span class="face">${c ? tile(c) : ''}</span><span class="cells">${ids.map((id) => { const q = v.block.cells[id]; return `<i class="${q === 2 ? 'b' : q === 1 ? 'j' : 'o'}${pr.has(id) ? ` p${pr.get(id)}` : ''}"></i>`; }).join('')}</span><span class="mean">${!c ? 'この列に 字はない' : c.k === 'n' || knows()(c.k) ? mean(c.k, c.d) : '？？？'}</span>`;
   }
-  function stele(fresh = {}) {
+  function stele(fresh = {}, same = []) {
     const s = get(), R = s.run; const S = st(); if (!R || !S) return; const box = $('.stele'); const ks = GLYPHS.filter((k) => S.clues.some((c) => c?.k === k)); const un = ks.filter((k) => !s.read[k]).sort((a, b) => (s.seen[b]?.length ?? 0) - (s.seen[a]?.length ?? 0)); const rd = ks.filter((k) => s.read[k]); box.hidden = !ks.length;
     const lens = (k) => { const c = S.clues.find((x) => x?.k === k); return { k, d: c.d === undefined ? undefined : 0 }; };
-    const part = (k, i) => { const E = s.seen[k] ?? []; const C = G.choices(s, k); const say3 = open === k && C; const list = E.slice(-(un.length > 1 && !say3 ? 4 : 10)); const bad = wrong?.k === k && !say3 ? wrong.id : null;
-      const act = say3 ? `<div class="ask">${C.map((id) => `<button data-act="guess:${k}:${id}">${mean(id)}</button>`).join('')}</div>` : C ? `<button class="eureka" data-act="read:${k}">読めた！</button>` : `<small class="wait">${bad ? `「${mean(bad)}」は ×の証拠と合わない。つぎの証拠を待つ` : E.length ? 'もう少し 証拠がいる' : 'この字の列が ぜんぶ決まると、証拠がのこる'}</small>`;
-      return i > 2 ? '' : `<div class="rune" data-k="${k}"><div class="head">${`<img alt="${GLYPH[k]}" src="${glyphURL(lens(k).d === undefined ? { k } : { k, d: S.clues.find((x) => x?.k === k).d }, INK.no, 112)}">`}<span>この字の列は…？</span></div><div class="proofs">${list.map((e, j) => proofHTML(k, e, `${j >= list.length - (fresh[k] ?? 0) ? 'new' : ''} ${bad && !IDEAS[bad].t([e]) ? 'ng' : ''}`)).join('') || '<em></em><em></em><em></em>'}</div>${act}</div>`; };
+    const part = (k, i) => { const E = s.seen[k] ?? []; const C = G.choices(s, k); const say3 = open === k && C; const list = E.slice(-(un.length > 1 && !say3 ? 4 : 10)); const no = (s.no?.[k] ?? []).slice(-3); const again = (e) => same.some((x) => x.k === k && x.key.startsWith(`${e.p}:${e.n}:${e.d ?? ''}:`));
+      const act = say3 ? `<div class="ask">${C.map((c, i) => `<button data-act="guess:${k}:${i}" aria-label="${i + 1}つ目の並び">${proofHTML(k, c)}</button>`).join('')}</div>` : C ? `<button class="eureka" data-act="read:${k}">読めた！</button>` : `<small class="wait">${wrong?.k === k ? '×の並びは ちがった。つぎの証拠を待つ' : E.length ? 'もう少し 証拠がいる' : 'この字の列が ぜんぶ決まると、証拠がのこる'}</small>`;
+      return i > 2 ? '' : `<div class="rune" data-k="${k}"><div class="head">${`<img alt="${GLYPH[k]}" src="${glyphURL(lens(k).d === undefined ? { k } : { k, d: S.clues.find((x) => x?.k === k).d }, INK.no, 112)}">`}<span>${say3 ? '同じ決まりの列は、どれ？' : 'この字の列は…？'}</span></div><div class="proofs">${list.map((e, j) => proofHTML(k, e, `${j >= list.length - (fresh[k] ?? 0) ? 'new' : ''} ${again(e) ? 'again' : ''}`)).join('') + no.map((e) => proofHTML(k, e, 'ng')).join('') || '<em></em><em></em><em></em>'}</div>${act}</div>`; };
     box.innerHTML = `${un.map(part).join('')}${rd.length ? `<ul class="known">${rd.map((k) => `<li><img alt="${GLYPH[k]}" src="${glyphURL({ k, d: IDEAS[k].num ? S.clues.find((x) => x?.k === k).d : undefined }, INK.read, 112)}"><span>${mean(k)}</span></li>`).join('')}</ul>` : ''}`;
     box.dataset.n = un.length;
   }
@@ -93,7 +96,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   function place() { fit(); const flat = v.W < 1000 || v.H < 480 || v.W < v.H; el.classList.toggle('flat', flat); el.querySelectorAll('.mate').forEach((m, i) => { if (flat) { m.style.transform = ''; return; } const p = v.seatOf(i); if (!p) return; const q = v.toUi(p); const x = Math.max(86, Math.min(v.UW - 86, q.x)); m.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.min(v.UH - 190, q.y))}px) translate(-50%, 0)`; }); }
   function tray() {
     const s = get(), R = s.run; const t = $('.tray'); t.hidden = slot < 0; if (slot < 0) return; const have = G.beastsOf(s).filter((b) => b !== R.name); faces.want(have, crewPics);
-    t.innerHTML = `<h3>だれを連れていく？</h3><button class="shut" data-act="tray:x" aria-label="とじる">×</button><div>${have.map((id) => `<button data-act="take:${id}" data-id="${id}" ${R.party.includes(id) ? 'data-in' : ''} style="--g:${GLAZE[id]}"><img alt="" src="${faces.url(id)}"><b>${BEAST[id]}${s.done[id]?.gold ? '<i class="star on"></i>' : ''}</b><span>${ROLE[id]}</span><small>${limitText(id, s.done[id]?.gold)}<br>この石に ${zoneOf(st(), id).length}列</small></button>`).join('')}</div>`;
+    t.innerHTML = `<h3>だれを連れていく？</h3><p>合わせると、受け持ちの列が 石で光る</p><button class="shut" data-act="tray:x" aria-label="とじる">×</button><div>${have.map((id) => `<button data-act="take:${id}" data-id="${id}" ${R.party.includes(id) ? 'data-in' : ''} style="--g:${GLAZE[id]}"><img alt="" src="${faces.url(id)}"><b>${BEAST[id]}${s.done[id]?.gold ? '<i class="star on"></i>' : ''}</b><span>${ROLE[id]}</span><small>${limitText(id, s.done[id]?.gold)}</small></button>`).join('')}</div>`;
   }
   function modes() { $('.m1').toggleAttribute('data-on', mode === 1); $('.m2').toggleAttribute('data-on', mode === 2); cv.dataset.mode = mode; }
   function all() { tally(); crew(); stele(); row(); say(); modes(); }
@@ -104,14 +107,23 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   function showHit(last, name) {
     busy = true; let t = 0; const S = st(); const col = GLAZE[name];
     last.ok.forEach((id, i) => { at(t + i * 0.045, () => { resolveCell(id, last.v, col); play(last.v === 1 ? 'crack' : 'polish', i); }); }); t += last.ok.length * 0.045;
-    if (last.bad >= 0) { at(t + 0.02, () => { play('wrong'); const T = G.stoneOf(name).T; if (!v.block) return; v.block.resolve(last.bad, T[last.bad]); v.block.shake(last.bad, 2.2); for (const i of last.ok.slice(-2)) v.block.shake(i, 0.8); shown = null; tally(); $('.blades').classList.remove('hit'); void $('.blades').offsetWidth; $('.blades').classList.add('hit'); el.classList.remove('jolt'); void el.offsetWidth; el.classList.add('jolt'); }); t += 0.4; }
-    let ch = last.ok.length; const gap = Math.min(0.36, 3.0 / Math.max(1, last.waves.length)), FLY = 0.24; if (last.waves.length) t += 0.12; // 獣がはねて光を飛ばし、FLY 秒後に石へとどく
+    if (last.bad >= 0) { at(t + 0.02, () => { play('wrong'); const T = G.stoneOf(name).T; if (!v.block) return; tell(`そこは ${T[last.bad] === 2 ? '獣' : '石'}だった。のみが 1本おれて ＋${G.MISS}手`); v.block.resolve(last.bad, T[last.bad]); v.block.shake(last.bad, 2.2); for (const i of last.ok.slice(-2)) v.block.shake(i, 0.8); shown = null; tally(); $('.blades').classList.remove('hit'); void $('.blades').offsetWidth; $('.blades').classList.add('hit'); el.classList.remove('jolt'); void el.offsetWidth; el.classList.add('jolt'); }); t += 0.4; }
+    tail(last, name, t);
+  }
+  // 獣のつながりと、手の後始末
+  function tail(last, name, t) {
+    const col = GLAZE[name]; let ch = last.ok.length; const gap = Math.min(0.36, 3.0 / Math.max(1, last.waves.length)), FLY = 0.24; if (last.waves.length) t += 0.12; // 獣がはねて光を飛ばし、FLY 秒後に石へとどく
     for (const w of last.waves) { const start = t; w.forEach((a, j) => { const tt = start + (j / w.length) * gap * 0.75; at(tt, () => { if (!v.block) return; v.hop(a.beast, 0.9); v.shoot(a.beast, a.cells.map((f) => f.id), GLAZE[a.beast], FLY); const m = el.querySelector(`.mate[data-id="${a.beast}"]`); if (m) { m.classList.remove('go'); void m.offsetWidth; m.classList.add('go'); } }); at(tt + FLY, () => { if (!v.block) return; const g = new Map([[a.i, 3]]); v.block.glow(g, a.i); a.cells.forEach((f, q) => resolveCell(f.id, f.v, GLAZE[a.beast], q)); ch += a.cells.length; play('chain', a.chain); chainShow(ch); }); }); t = start + gap; } if (last.waves.length) t += FLY;
     if (last.chain >= 12) { at(t, () => { play('big', Math.floor(last.chain / 8)); $('.chain').classList.add('big'); }); t += 0.3; }
-    at(t + 0.05, () => { busy = false; if (v.block) v.block.clues(knows()); shown = null; tally(); glow(); row(); if (last.found) { const s = get(); const fresh = {}; for (const k of GLYPHS) fresh[k] = Math.max(0, (s.seen[k]?.length ?? 0) - (seenN[k] ?? 0)); stele(fresh); if (Object.entries(fresh).some(([k, n]) => n && !s.read[k])) { play('proof'); wrong = null; stele(fresh); } } countSeen(); say(); });
+    at(t + 0.05, () => { busy = false; if (v.block) v.block.clues(knows()); shown = null; tally(); glow(); row(); if (last.found) { const s = get(); const fresh = {}; for (const k of GLYPHS) fresh[k] = Math.max(0, (s.seen[k]?.length ?? 0) - (seenN[k] ?? 0)); stele(fresh); if (Object.entries(fresh).some(([k, n]) => n && !s.read[k])) { play('proof'); wrong = null; stele(fresh); } } else if (last.same?.length && !last.g) { stele({}, last.same); tell('前と 同じ証拠だった', 2); } countSeen(); say(); });
     at(t + 1.1, () => $('.chain').classList.add('off'));
     if (last.clear) { last.rest.forEach((id, i) => at(t + 0.1 + i * 0.03, () => { resolveCell(id, 2, col); play('polish', i); })); at(t + 0.35 + last.rest.length * 0.03, () => finish(name, last)); }
     if (last.shut) at(t + 0.5, () => shut());
+  }
+  // 字が読めた：その字の列がぜんぶ光り、連れてきた獣が 手数なしで動き出す
+  function showRead(last, name) {
+    busy = true; shown = { miss: get().run.miss }; const S = st(); v.paint(knows()); v.block.clues(knows()); play('read'); const m = new Map(S.lines.filter((l) => S.clues[l.i]?.k === last.g).map((l) => [l.i, 3])); tell(`「${GLYPH[last.g]}」が読めた：${mean(last.g)}`, 4.5);
+    for (const t of [0, 0.3, 0.6]) at(t, () => v.block?.glow(m)); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); tail(last, name, last.waves.length ? 0.75 : 0.9);
   }
   let seenN = {}; const countSeen = () => { const s = get(); seenN = Object.fromEntries(GLYPHS.map((k) => [k, s.seen[k]?.length ?? 0])); };
   function finish(name, last) {
@@ -123,9 +135,13 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
 
   // ---- 手 ----
   function hit(cells, val, axis) {
-    flush(); const s0 = get(); const R = s0.run; if (!R || R.over || !cells.length) return; shown = { miss: R.miss }; const s = send(['hit', val, cells, axis]); note('盤', `打つ:${val === 1 ? '割る' : 'みがく'}:${cells.length}:${axis}`); if (slot >= 0) { slot = -1; tray(); } if (!R.started) crew(); tally(); showHit(s.last, R.name); say();
+    flush(); notice = null; const s0 = get(); const R = s0.run; if (!R || R.over || !cells.length) return; shown = { miss: R.miss }; const s = send(['hit', val, cells, axis]); note('盤', `打つ:${val === 1 ? '割る' : 'みがく'}:${cells.length}:${axis}`); if (slot >= 0) { slot = -1; tray(); } if (!R.started) crew(); tally(); showHit(s.last, R.name); say();
   }
-  function guess(k, id) { const s = send(['guess', k, id]); note('盤', `言い当て:${k}:${id}:${s.last.ok ? '○' : '×'}`); open = null; if (s.last.ok) { play('read'); v.paint(knows()); v.block.clues(knows()); wrong = null; stele(); const li = $('.stele').querySelector('.known li:last-child'); void li; row(); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } else { play('nope'); wrong = { k, id }; stele(); } say(); }
+  function guess(k, i) {
+    flush(); const n = get().run.name; const s = send(['guess', k, Number(i)]); if (s.last.k !== 'guess') return; note('盤', `言い当て:${k}:${i}:${s.last.ok ? '○' : '×'}`); open = null;
+    if (s.last.ok) { wrong = null; stele(); crew(); showRead(s.last, n); return; }
+    play('nope'); wrong = { k }; stele(); tell('ちがう並びだった。証拠を もう一度くらべる');
+  }
   function begin(e) {
     const h = v.block?.pick(v.rayAt(e.clientX, e.clientY)); if (!h) return null; const val = e.button === 2 ? 3 - mode : mode; const a = v.block.cells;
     return { v: val, id: h.id, axis: h.axis, side: h.side, layer: h.layer, c0: h.c, cells: a[h.id] ? [] : [h.id], dir: -1, deep: 0, t: 0, ax: h.axis, pid: e.pointerId, solid: !!a[h.id] };
@@ -133,7 +149,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   const idAt = (c) => c[0] + st().dim[0] * (c[1] + st().dim[1] * c[2]);
   function show() { const b = v.block; if (!b) return; for (let i = 0; i < b.cells.length; i++) if (b.mark?.has(i)) b.press(i, 0); b.mark = new Set(press?.cells ?? []); for (const i of b.mark) b.press(i, press.v === 1 ? 0.75 : 0.35); b.setGhost(press && press.deep ? press.path.slice(0, press.deep) : []); row(); glow(); }
   function swipe(e) {
-    const c = v.block.pickLayer(v.rayAt(e.clientX, e.clientY), press.axis, press.side, press.layer); if (!c) return; const d = c.map((x, i) => x - press.c0[i]); let ax = -1; for (let i = 0; i < 3; i++) if (i !== press.axis && Math.abs(d[i]) > (ax < 0 ? 0 : Math.abs(d[ax]))) ax = i;
+    const q0 = v.block.pickLayer(v.rayAt(e.clientX, e.clientY), press.axis, press.side, press.layer); if (!q0) return; if (q0.out > 1.1) { toTurn(e); return; } const c = q0.c; const d = c.map((x, i) => x - press.c0[i]); let ax = -1; for (let i = 0; i < 3; i++) if (i !== press.axis && Math.abs(d[i]) > (ax < 0 ? 0 : Math.abs(d[ax]))) ax = i;
     if (ax < 0) { if (press.dir >= 0) { press.dir = -1; press.ax = press.axis; press.cells = v.block.cells[press.id] ? [] : [press.id]; show(); } return; }
     if (press.deep) { press.deep = 0; } press.dir = ax; press.ax = ax; press.t = -99; const L = []; const q = [...press.c0]; const sg = Math.sign(d[ax]);
     for (let k = 0; k <= Math.abs(d[ax]); k++) { q[ax] = press.c0[ax] + sg * k; const id = idAt(q); if (v.block.hidden(id) || v.block.covered(id, press.axis, press.side)) break; if (!v.block.cells[id]) L.push(id); }
@@ -143,6 +159,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
     const D = st().dim[press.axis]; if (!press.path) { press.path = []; const q = [...press.c0]; for (let k = press.layer; k >= 0 && k < D; k -= press.side) { q[press.axis] = k; press.path.push(idAt(q)); } }
     const to = Math.max(0, Math.min(press.path.length - 1, press.deep + n)); if (to === press.deep) return; press.deep = to; press.cells = press.path.slice(0, to + 1).filter((id) => !v.block.cells[id]); play('tick'); show();
   }
+  const toTurn = (e) => { press = null; show(); hover = null; glow(); row(); turn = { x: e.clientX, y: e.clientY, d: 0 }; }; // 石の外まで引っぱったら、打つのをやめて回す
   const cancel = () => { if (!press) return; press = null; show(); };
   function peel(n) {
     const b = v.block; if (!b || el.classList.contains('done')) return; const c = b.cut; let { axis, side, k } = c;
@@ -151,7 +168,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   }
   // ---- 入力 ----
   cv.addEventListener('pointerdown', (e) => {
-    if (el.hidden) return; if (press) { cancel(); return; } if (busy) flush(); const R = get().run; if (el.classList.contains('done')) { turn = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); return; }
+    if (el.hidden) return; if (slot >= 0) { slot = -1; tray(); return; } if (press) { cancel(); return; } if (busy) flush(); const R = get().run; if (el.classList.contains('done')) { turn = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); return; }
     my = e.clientY; press = e.button === 1 || !R || R.over ? null : begin(e); cv.setPointerCapture(e.pointerId); if (press) { hover = { li: st().at[press.id][press.axis], axis: press.axis, side: press.side, id: press.id }; show(); play('tick'); } else { turn = { x: e.clientX, y: e.clientY, d: 0 }; }
   });
   cv.addEventListener('pointermove', (e) => {
@@ -163,13 +180,15 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('wheel', (e) => { if (el.hidden) return; e.preventDefault(); const n = e.deltaY > 0 ? 1 : -1; if (press) { press.t = -99; if (press.dir < 0) deeper(n); } else { const t = performance.now(); if (t - wheelT < 70) return; wheelT = t; peel(n); aim(e); } }, { passive: false }); let wheelT = 0;
   addEventListener('keydown', (e) => {
+    if (!el.hidden && slot >= 0 && e.key === 'Escape') { slot = -1; tray(); return; }
     if (el.hidden || document.body.dataset.dialog || slot >= 0 || e.target.closest?.('input')) return; const k = e.key; if (k === 'Escape') { cancel(); if (open) { open = null; stele(); say(); } return; }
     const d = { ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, 0.3], ArrowDown: [0, -0.3] }[k]; if (d) { e.preventDefault(); v.carve.tYaw += d[0]; v.carve.tPitch = Math.max(0.02, Math.min(1.25, v.carve.tPitch + d[1])); flags.turned = true; say(); return; }
     if (k === 'x' || k === 'X') { mode = 3 - mode; modes(); play('tick'); } else if (k === 'c' || k === 'C') peel(1); else if (k === 'z' || k === 'Z') peel(-1); else if (k === 'h' || k === 'H') $('.hint').click();
   });
   el.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-act]'); if (!b) return; const [a, x, y] = b.dataset.act.split(':'); const s = get();
+    const b = e.target.closest('[data-act]'); if (!b) return; const [a, x, y] = b.dataset.act.split(':'); const s = get(); if (slot >= 0 && !['mate', 'tray', 'take'].includes(a)) { slot = -1; tray(); }
     if (a === 'back' || a === 'out') { flush(); play('turn'); leave(); } else if (a === 'again') { flush(); play('tick'); const n = s.run.name; send(['again']); enter(n, { snap: false }); }
+    else if (a === 'redo') { flush(); play('tick'); if (!sure) { sure = 2.6; b.classList.add('sure'); return; } sure = 0; const n = s.run.name; send(['again']); enter(n, { snap: false }); }
     else if (a === 'mode1' || a === 'mode2') { mode = Number(a[4]); modes(); play('tick'); } else if (a === 'peel0') peel(1); else if (a === 'peel1') peel(-1);
     else if (a === 'hint') { if (s.run.over || s.run.hint) return; flush(); send(['hint']); note('盤', 'ヒント'); play('tick'); hover = null; tally(); crew(); say(); row(); if (get().run.hint?.i !== undefined) face(get().run.hint.i); }
     else if (a === 'read') { open = x; play('tick'); wrong = null; stele(); say(); } else if (a === 'guess') guess(x, y);
@@ -182,13 +201,15 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
   function face(li) { const S = st(), l = S.lines[li]; if (l.axis === 1) { v.carve.tPitch = 1.0; return; } const base = l.axis === 0 ? (S.clues[li].s ? -Math.PI / 2 : Math.PI / 2) : (S.clues[li].s ? 0 : Math.PI); const side = S.clues[li].k === 'ido' ? base : l.axis === 0 ? -Math.PI / 2 : 0; const want = side + 0.45; const y = v.carve.tYaw; v.carve.tYaw = want + Math.round((y - want) / (Math.PI * 2)) * Math.PI * 2; v.carve.tPitch = 0.4; }
 
   function enter(name, { snap = false } = {}) {
-    const s = get(), R = s.run; el.hidden = false; el.classList.remove('done', 'flash', 'jolt'); $('.ribbon').hidden = true; hover = press = turn = null; open = wrong = null; slot = -1; busy = false; shown = null; Q.length = 0; mode = 1; beastHot = null; $('.chain').className = 'chain off';
-    v.openStone(name, Uint8Array.from(R.cells), knows()); fit(); v.go('carve', { snap, len: 1.5 }); v.setParty(R.party); countSeen(); $('.peel').dataset.k = 0; tray(); all(); note('盤', `始める:${name}:${s.seed}:${R.party.join('+')}`);
+    const s = get(), R = s.run; el.hidden = false; el.classList.remove('done', 'flash', 'jolt'); $('.ribbon').hidden = true; hover = press = turn = null; open = wrong = null; slot = -1; busy = false; shown = null; Q.length = 0; mode = 1; beastHot = null; notice = null; sure = 0; $('.chain').className = 'chain off';
+    const Z0 = snap || R.started ? [] : [...G.stoneOf(name).st.zero].sort((a, b) => b - a); const was = v.mode === 'carve' ? 0.35 : 1.45; const C0 = Uint8Array.from(R.cells); for (const i of Z0) C0[i] = 0;
+    v.openStone(name, C0, knows()); fit(); v.go('carve', { snap, len: 1.5 }); v.setParty(R.party); countSeen(); $('.peel').dataset.k = 0; tray(); all(); note('盤', `始める:${name}:${s.seed}:${R.party.join('+')}`);
+    if (Z0.length) { busy = true; const g = Math.min(0.05, 1.1 / Z0.length); tell('0 の列は、ひとりでに くずれる', was + 2.4); Z0.forEach((id, i) => at(was + i * g, () => { resolveCell(id, 1); if (i % 2 === 0) play('crack', i % 9); })); at(was + Z0.length * g + 0.05, () => { busy = false; v.block?.clues(knows()); row(); glow(); }); } // 0の列は、台に置いたとたんにくずれる
   }
   return {
     el, enter, all, flush, get busy() { return busy || Q.length > 0; }, get mode() { return mode; },
     exit() { flush(); Q.length = 0; el.hidden = true; press = hover = turn = null; v.closeStone(); v.setParty([]); v.setInset({ t: 0, b: 0, l: 0, r: 0 }); },
-    tick(dt) { if (el.hidden) return; const d = dt / 1000; qt += d; while (Q.length && Q[0].t <= qt) Q.shift().f(); if (press && press.dir < 0) { press.t += d; while (press && press.t > 0.42) { press.t -= 0.17; deeper(1); } } place(); },
+    tick(dt) { if (el.hidden) return; const d = dt / 1000; qt += d; while (Q.length && Q[0].t <= qt) Q.shift().f(); if (sure > 0) { sure -= d; if (sure <= 0) { sure = 0; $('.redo').classList.remove('sure'); } } if (notice && notice.until < qt) { notice = null; say(); } if (press && press.dir < 0 && !(get().run?.name === 'piyo' && !get().done.piyo)) { press.t += d; while (press && press.t > 0.62) { press.t -= 0.17; deeper(1); } } place(); },
     hit, guess, peel, setOpen(k) { open = k; stele(); say(); }, setSlot(i) { slot = i; tray(); },
   };
 }

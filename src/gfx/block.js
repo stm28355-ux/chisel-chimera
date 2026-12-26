@@ -87,7 +87,7 @@ export function makeBlock(st, { color = '#1fb5ad', reads, scale = 1 } = {}) {
     press(i, v) { state.setW(i, v); state.needsUpdate = true; },
     // 1マス決まる：割れたら消す（かけらは呼ぶ側）、体なら釉薬の色に
     resolve(i, v, dt = 0) { cells[i] = v; state.setW(i, 0); if (v === 2) { state.setX(i, 1); state.setY(i, 1); anim.set(i, { t: -dt, kind: 'glaze', s: 1 }); } state.needsUpdate = true; place(i); mesh.instanceMatrix.needsUpdate = true; },
-    shake(i, v = 1) { anim.set(i, { t: 0, kind: 'shake', s: 1, v, dx: new T.Vector3() }); },
+    shake(i, v = 1) { anim.set(i, { t: 0, kind: 'shake', s: 1, v, dx: new T.Vector3(), y: state.getY(i) }); },
     pick(ray) { // 光線が最初に当たるマスと面
       const inv = root.matrixWorld.clone().invert(); const o = ray.origin.clone().applyMatrix4(inv), d = ray.direction.clone().transformDirection(inv); o.sub(off).addScalar(0.5); // マスの角を整数に
       let t0 = -Infinity, t1 = Infinity, ax = 0; for (let a = 0; a < 3; a++) { const O = o.getComponent(a), D = d.getComponent(a); if (Math.abs(D) < 1e-9) { if (O < 0 || O > st.dim[a]) return null; continue; } let p = -O / D, q = (st.dim[a] - O) / D; if (p > q) [p, q] = [q, p]; if (p > t0) { t0 = p; ax = a; } t1 = Math.min(t1, q); }
@@ -97,11 +97,11 @@ export function makeBlock(st, { color = '#1fb5ad', reads, scale = 1 } = {}) {
       return null;
     },
     pickLayer(ray, axis, side, layer) { // なぞっている間：始めの面の高さの平らな所で当てる
-      const inv = root.matrixWorld.clone().invert(); const o = ray.origin.clone().applyMatrix4(inv), d = ray.direction.clone().transformDirection(inv); o.sub(off).addScalar(0.5); const D = d.getComponent(axis); if (Math.abs(D) < 1e-6) return null; const t = ((side > 0 ? layer + 1 : layer) - o.getComponent(axis)) / D; if (t < 0) return null; const c = [0, 1, 2].map((a) => (a === axis ? layer : Math.floor(o.getComponent(a) + d.getComponent(a) * t))); if (c.some((x, a) => x < 0 || x >= st.dim[a])) return null; return c;
+      const inv = root.matrixWorld.clone().invert(); const o = ray.origin.clone().applyMatrix4(inv), d = ray.direction.clone().transformDirection(inv); o.sub(off).addScalar(0.5); const D = d.getComponent(axis); if (Math.abs(D) < 1e-6) return null; const t = ((side > 0 ? layer + 1 : layer) - o.getComponent(axis)) / D; if (t < 0) return null; let out = 0; const c = [0, 1, 2].map((a) => { if (a === axis) return layer; const f = o.getComponent(a) + d.getComponent(a) * t; out = Math.max(out, -f, f - st.dim[a]); return Math.max(0, Math.min(st.dim[a] - 1, Math.floor(f))); }); return { c, out }; // out：石の外へ何マスぶん出たか
     },
     tick(dt, time, yaw = 0) {
       mat.uniforms2.uTime.value = time; mat.uniforms2.uTop.value = -Math.round(yaw / (Math.PI / 2)) * Math.PI / 2; let mv = false;
-      for (const [i, a] of anim) { a.t += dt; const k = Math.max(0, a.t); mv = true; if (a.kind === 'glaze') { const q = Math.min(1, k / 0.45); a.s = 1 + Math.sin(q * Math.PI) * 0.16; state.setY(i, 1 - q); if (q >= 1) anim.delete(i); } else { const q = Math.min(1, k / 0.4); a.dx.set(Math.sin(k * 90), Math.sin(k * 77 + 1), Math.cos(k * 83)).multiplyScalar(0.05 * (1 - q) * a.v); if (q >= 1) { a.dx.set(0, 0, 0); anim.delete(i); } } place(i); }
+      for (const [i, a] of anim) { a.t += dt; const k = Math.max(0, a.t); mv = true; if (a.kind === 'glaze') { const q = Math.min(1, k / 0.45); a.s = 1 + Math.sin(q * Math.PI) * 0.16; state.setY(i, 1 - q); if (q >= 1) anim.delete(i); } else { const q = Math.min(1, k / 0.4); state.setY(i, a.y * (1 - q)); a.dx.set(Math.sin(k * 90), Math.sin(k * 77 + 1), Math.cos(k * 83)).multiplyScalar(0.05 * (1 - q) * a.v); if (q >= 1) { a.dx.set(0, 0, 0); anim.delete(i); } } place(i); }
       if (mv) { mesh.instanceMatrix.needsUpdate = true; state.needsUpdate = true; }
     },
     dispose() { root.removeFromParent(); geo.dispose(); mat.dispose(); mesh.dispose(); box.geometry.dispose(); },

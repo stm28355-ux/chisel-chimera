@@ -24,7 +24,7 @@ const PIC = {
   mangetsu(g) { disc(g, 50, 50, 25); g.lineWidth = 8; g.beginPath(); g.arc(50, 50, 39, 0, 7); g.stroke(); },
   mikazuki(g) { g.beginPath(); g.arc(46, 50, 38, -1.15, 1.15, true); g.quadraticCurveTo(28, 50, 46 + 38 * Math.cos(1.15), 50 - 38 * Math.sin(1.15)); g.fill(); disc(g, 76, 50, 6); },
   ashi(g) { for (const [x, y] of [[24, 76], [52, 48], [80, 20]]) { disc(g, x, y + 4, 10, 8); for (const k of [-1, 0, 1]) disc(g, x + k * 9, y - 9 + Math.abs(k) * 3, 4, 5); } },
-  ishi(g, d) { g.lineWidth = 8; g.lineJoin = 'round'; poly(g, [8, 34, 28, 8, 74, 10, 93, 38, 90, 74, 68, 92, 24, 90, 8, 66, 8, 34, 28, 8]); small(g, d, 50, 51, 0.58); },
+  ishi(g, d) { g.beginPath(); [[5, 36], [27, 7], [73, 6], [96, 38], [92, 76], [68, 94], [23, 93], [5, 67]].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.fill(); g.save(); g.globalCompositeOperation = 'destination-out'; small(g, d, 50, 51, 0.72); g.restore(); }, // 塗りつぶした岩に、数を抜く
   tou(g, d) { g.lineWidth = 8; g.lineJoin = 'miter'; poly(g, [14, 93, 27, 30, 20, 30, 20, 8, 36, 8, 36, 18, 44, 18, 44, 8, 56, 8, 56, 18, 64, 18, 64, 8, 80, 8, 80, 30, 73, 30, 86, 93]); small(g, d, 50, 62, 0.6); },
   ido(g, d) { g.lineWidth = 9; g.lineJoin = 'miter'; poly(g, [4, 12, 18, 12, 18, 92, 82, 92, 82, 12, 96, 12]); g.lineWidth = 5; poly(g, [30, 10, 70, 10]); g.beginPath(); g.moveTo(40, 14); g.lineTo(60, 14); g.lineTo(50, 27); g.fill(); small(g, d, 50, 58, 0.6); },
   nawa(g, d) { g.lineWidth = 11; g.lineCap = 'butt'; g.setLineDash([15, 5]); g.beginPath(); g.arc(50, 50, 40, 0, 7); g.stroke(); g.setLineDash([]); small(g, d, 50, 50, 0.6); },
