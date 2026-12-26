@@ -5,7 +5,7 @@ import { makeEnv, TIMES } from './env.js';
 import { makeWorld, SIDE_YAW, SITE, HOLES } from './world.js';
 import { makeSite, TABLE } from './site.js';
 import { makeBlock, getAtlas } from './block.js';
-import { makeShards } from './shards.js';
+import { makeShards, makeBolts } from './shards.js';
 import { prepare } from '../core/stone.js';
 import { STONES } from '../core/stones.js';
 import { SIDES, CORE, ORDER, sideOf } from '../core/world.js';
@@ -25,7 +25,7 @@ export function makeView(canvas) {
   let inset = { l: 0, r: 0, t: 0, b: 0 }; const insNow = { x: 0, y: 0 };
   const rend = makeRenderer(canvas, { onSize: (w, h) => { W = w; H = h; Z = Math.max(1, Math.min(1.6, w / 1366, h / 680)); document.documentElement.style.setProperty('--z', Z.toFixed(3)); cam.aspect = w / h; cam.updateProjectionMatrix(); } }); if (!rend) return null;
   const R = rend.R; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap; R.toneMapping = T.NeutralToneMapping; R.toneMappingExposure = 0.92; R.outputColorSpace = T.SRGBColorSpace;
-  const scene = new T.Scene(); const env = makeEnv(scene, R); const world = makeWorld(scene, env); const site = makeSite(scene); const shards = makeShards(scene);
+  const scene = new T.Scene(); const env = makeEnv(scene, R); const world = makeWorld(scene, env); const site = makeSite(scene); const shards = makeShards(scene), bolts = makeBolts(scene);
   env.set('asa', true);
   let mode = 'map', block = null, clock = 0; const focus = new T.Vector3();
   const map = { yaw: 0, tYaw: 0, pitch: 0.2, tPitch: 0.2, zoom: 1, tZoom: 1, lift: 0, tLift: 0 }; const carve = { yaw: 0.6, tYaw: 0.6, pitch: 0.45, tPitch: 0.45, side: 0, lift: 0 };
@@ -77,6 +77,7 @@ export function makeView(canvas) {
       ids.forEach((id, i) => { const root = new T.Group(); const [x, z] = SEAT[i]; root.position.set(x, 0, z); const pl = new T.Mesh(plinthG, plinthM); pl.position.y = 0.3; pl.castShadow = pl.receiveShadow = true; root.add(pl); site.root.add(root); const q = { id, root, beast: null }; party.push(q); beastMesh(id).then((o) => { if (!party.includes(q)) return; const d = STONES[id].dim; o.scale.setScalar(3.1 / Math.max(d[0], d[1], d[2] * 0.9)); o.position.y = 0.7; o.rotation.y = Math.atan2(-x, 7 - z) * 0.75 + (SIDEWAYS.includes(id) ? 1.3 : 0); q.beast = o; root.add(o); }); });
     },
     seatOf(i) { const p = party[i]; return p ? p.root.localToWorld(new T.Vector3(0, -0.1, 1.6)) : null; },
+    shoot(id, cells, color, dur) { const p = party.find((x) => x.id === id); if (!p || !block) return; const a = p.root.localToWorld(new T.Vector3(0, 2.4, 0)); for (const c of cells) bolts.shoot(a, block.worldOf(c), color, dur, 0.42 * block.root.scale.x); },
     hop(id, high = 0.8) { const p = party.find((x) => x.id === id); if (p?.beast) { p.beast.userData.jump = 1; p.beast.userData.high = high; } },
     // 石から獣が目をさます
     async wake(name) {
@@ -97,7 +98,7 @@ export function makeView(canvas) {
       const size = goal(); if (fly < 1) { fly = Math.min(1, fly + d / flyLen); const k = fly * fly * (3 - 2 * fly); cur.p.lerpVectors(from.p, want.p, k); cur.l.lerpVectors(from.l, want.l, k); cur.p.y += Math.sin(k * Math.PI) * 4; } else { cur.p.copy(want.p); cur.l.copy(want.l); }
       const ix = (inset.r - inset.l) / 2, iy = (inset.b - inset.t) / 2; insNow.x = lerp(insNow.x, ix, fly < 1 ? 0.08 : 0.25); insNow.y = lerp(insNow.y, iy, fly < 1 ? 0.08 : 0.25);
       cam.position.copy(cur.p); cam.lookAt(cur.l); if (Math.abs(insNow.x) + Math.abs(insNow.y) > 0.5) cam.setViewOffset(W, H, insNow.x, insNow.y, W, H); else cam.clearViewOffset();
-      env.sky.position.copy(cam.position); env.tick(d, clock, focus, size); world.tick(d, clock); shards.tick(d); for (const h of homes.values()) if (h.beast?.visible) live(h.beast, d, clock); for (const p of party) if (p.beast) live(p.beast, d, clock);
+      env.sky.position.copy(cam.position); env.tick(d, clock, focus, size); world.tick(d, clock); shards.tick(d); bolts.tick(d); for (const h of homes.values()) if (h.beast?.visible) live(h.beast, d, clock); for (const p of party) if (p.beast) live(p.beast, d, clock);
       if (waking) { waking.t += d; const k = waking.t; if (block) { block.setWhite(Math.min(1, k / 0.55)); const q = k < 0.55 ? 1 + Math.sin(k * 60) * 0.012 : Math.max(0.001, 1 - (k - 0.55) / 0.22); block.root.scale.setScalar(waking.s * q); if (k > 0.8) { block.dispose(); block = null; const c = waking.root.getWorldPosition(new T.Vector3()); c.y += 2; for (const col of [GLAZE[waking.beast.userData.name], '#fff3c0']) shards.burst(c, { n: 34, color: col, size: 0.42, speed: 5, floor: 0.1, up: 4, life: 1.3 }); waking.beast.userData.jump = 1; waking.beast.userData.high = 1.1; } } const g = Math.min(1, Math.max(0, (k - 0.55) / 0.4)); const e2 = g < 1 ? 1 - Math.pow(1 - g, 3) * Math.cos(g * 9) : 1; waking.beast.scale.setScalar(Math.max(0.001, waking.s * e2)); live(waking.beast, d, clock); }
       if (block) { block.mat.uniforms2.uStone.value.copy(env.now.stone).lerp(PALE, env.id === 'yuu' ? 0.62 : 0.4); block.tick(d, clock, carve.yaw); } self.onTick?.(d, clock);
       R.render(scene, cam); rend.watch(dt);
