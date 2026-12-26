@@ -7,6 +7,7 @@ import { forced, look, solve, fresh } from '../src/core/stone.js';
 import { ripple } from '../src/core/ripple.js';
 import { BEASTS } from '../src/core/beasts.js';
 import { PAR } from '../src/core/par.js';
+import * as G from '../src/core/game.js';
 
 const upTo = (n, o = {}) => ({ ...newGame(1), done: Object.fromEntries(ORDER.slice(0, n).map((k) => [k, { hands: 9, chain: 9, gold: !!o.gold }])), read: o.read ?? {} });
 const finish = (s) => { let g = 0; while (!s.run.over && g++ < 300) { const h = nextStroke(s, true); s = act(s, ['hit', h.v, h.cells, h.axis]); } return s; };
@@ -51,3 +52,7 @@ test('連れていく獣：数の上限、まだいない獣・同じ獣2ひき�
   let s = act(upTo(7), ['open', 'ishikui']); assert.equal(s.run.party.length, 2); s = act(s, ['party', ['piyo', 'piyo', 'lion', 'kame', 'kaba']]); assert.deepEqual(s.run.party, ['piyo', 'kame']); assert.deepEqual(partyOf(s).map((x) => x.id), ['piyo', 'kame']); assert.equal(beastsOf(s).length, 7);
 });
 test('字をぜんぶ知っていれば、どの石も1つに決まる', () => { for (const n of ORDER) { const { st, T } = stoneOf(n); const r = solve(st, fresh(st), () => true); assert.ok(r.done, n); assert.deepEqual([...r.s], [...T], n); } });
+
+test('「決まる列」の数は、ヒントが出せる時だけ 1本より多い。新しい石を開いた時は、いつも打てる列がある', () => {
+  for (const name of G.ORDER) { let s = G.newGame(3); for (const n of G.ORDER) { if (n === name) break; s.done[n] = { hands: 20, gold: false }; } for (const k of Object.keys(G.INTRO)) if (G.ORDER.indexOf(k) < G.ORDER.indexOf(name)) s.read[G.INTRO[k]] = true; s = G.act(s, ['open', name]); assert.ok(G.readyLines(s) > 0, name); assert.equal(!!G.findHint(s).cells, true, name); }
+});

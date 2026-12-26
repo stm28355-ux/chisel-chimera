@@ -57,7 +57,7 @@ export function makeCarve({ v, root, get, send, leave, faces, tip }) {
     if (R.name === 'toguro' && first && !s.read.hebi) return { text: '朱い字は、まだ読めない古い字。その列がぜんぶ決まると、石碑に証拠がのこる' };
     const t = tip(); if (t) return { text: t };
     if (!R.started && G.beastsOf(s).length > G.SLOTS(R.name)) return { text: '連れていく獣は、はじめの一手まで入れかえられる' };
-    return { text: '石を割って、中の獣を彫り出す' };
+    const n = G.readyLines(s); return { text: n ? `いま 決まるマスのある列が ${n}本` : 'いま読める字だけでは 決まらない。証拠をくらべる' };
   }
   let hintLines = [];
   function say() { const c = coach(); $('.say').textContent = c.text; $('.say').hidden = !c.text; hintLines = c.lines ?? []; $('.stele').classList.toggle('call', !!c.read && !open); glow(); }

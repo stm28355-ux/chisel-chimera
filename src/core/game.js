@@ -68,6 +68,8 @@ export function choices(s, k) {
   return out;
 }
 // ヒント：いま読める字で決まる列を1つ。数字 → 古い字の順、のこりの少ない列から
+// いま、その列の字だけで決まるマスがある列の数（迷った時の目安。どの列かは言わない）
+export const readyLines = (s) => { const { st } = stoneOf(s.run.name), kn = knowsOf(s), c = Uint8Array.from(s.run.cells); let n = 0; for (const l of st.lines) if (st.clues[l.i] && forced(st, c, l.i, kn)?.length) n++; return n; };
 export function findHint(s) {
   const { st } = stoneOf(s.run.name); const a = Uint8Array.from(s.run.cells); const know = knowsOf(s); let best = null;
   for (const l of st.lines) { const c = st.clues[l.i]; if (!c) continue; const F = forced(st, a, l.i, know); if (!F.length) continue; const v = (c.k === 'n' ? 0 : 10) + look(st, a, l.i).open - F.length * 0.5; if (!best || v < best.v) best = { v, i: l.i, cells: F.map((f) => f.id) }; }
