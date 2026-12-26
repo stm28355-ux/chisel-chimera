@@ -3,7 +3,7 @@ import { STONES } from './stones.js';
 import { prepare, fresh, truth, look, forced } from './stone.js';
 import { ripple, cleared, strokes } from './ripple.js';
 import { BEASTS } from './beasts.js';
-import { KINDS } from './clues.js';
+import { KINDS, bits } from './clues.js';
 import { IDEAS } from './ideas.js';
 import { SIDES, CORE, INTRO, ORDER, SLOTS, sideOf } from './world.js';
 import { PAR } from './par.js';
@@ -12,11 +12,12 @@ import { rand } from './rng.js';
 export const SAVE_VERSION = 1;
 export const LIVES = 5; // のみの刃。打ちまちがえると1つ欠け、なくなると石がとじる
 export const HINT = 2; // ヒントの手数
+export const MISS = 2; // まちがえた手に足される手数
 const cacheS = new Map();
 export const stoneOf = (name) => { if (!cacheS.has(name)) { const st = prepare(STONES[name]); cacheS.set(name, { st, T: truth(st) }); } return cacheS.get(name); };
 export const goldOf = (name) => PAR[name] ?? 99;
 
-export const newGame = (seed = 1) => ({ v: SAVE_VERSION, seed, done: {}, read: {}, seen: {}, wrong: {}, run: null, last: null, max: 0, total: 0 });
+export const newGame = (seed = 1) => ({ v: SAVE_VERSION, seed, done: {}, read: {}, seen: {}, no: {}, wrong: {}, kept: {}, run: null, last: null, max: 0, total: 0 });
 export const knowsOf = (s) => (k) => k === 'n' || !!s.read[k];
 
 // ---- 開いている所 ----
@@ -43,30 +44,39 @@ export const partyOf = (s) => s.run.party.map((id) => ({ id, gold: !!s.done[id]?
 
 // 証拠：古い字の列が、全部決まったら帖に残る
 function note(s, run, before) {
-  const { st } = stoneOf(run.name); const a = Uint8Array.from(run.cells); let seen = s.seen, add = 0;
+  const { st } = stoneOf(run.name); const a = Uint8Array.from(run.cells); let seen = s.seen, add = 0; const same = [];
   for (const l of st.lines) {
     const c = st.clues[l.i]; if (!c || c.k === 'n') continue;
     const q = look(st, a, l.i); if (q.open) continue; if (before && !look(st, before, l.i).open) continue;
     const e = { p: q.body, n: l.n, a: `${run.name}${l.axis}` }; if (c.d !== undefined) e.d = c.d;
     const list = seen[c.k] ?? []; const key = (x) => `${x.p}:${x.n}:${x.d ?? ''}:${c.k === 'futago' ? x.a : ''}`;
-    if (c.k !== 'futago' && list.some((x) => key(x) === key(e))) continue;
+    if (c.k !== 'futago' && list.some((x) => key(x) === key(e))) { if (!s.read[c.k]) same.push({ k: c.k, key: key(e) }); continue; }
     if (list.length >= 60) continue; seen = { ...seen, [c.k]: [...list, e] }; add++;
   }
-  return { seen, add };
+  return { seen, add, same };
 }
-// 言い当ての3つ：本当の意味と、見せている証拠で違うと分かる2つ。まだ選べない時は null
+// 言い当て：4つの並びから「この字の列」を選ぶ。証拠と合う考えなら、どれでも同じ1つに行きつく。まだ選べない時は null
+// 返す物：[{ p, n, d, q, ok }]（q は、ふたごのもう1本）
 export function choices(s, k) {
-  const E = s.seen[k] ?? []; if (s.read[k] || E.length < 2) return null;
+  const E = s.seen[k] ?? []; if (s.read[k] || E.length < 2) return null; const no = s.no?.[k] ?? [];
   if (s.wrong[k] === E.length && !(s.run && !s.run.over && !nextStroke(s, true))) return null; // はずれた後は、新しい証拠が出るまで待つ（ほかに打てる手がなければ、すぐ選び直せる）
-  const num = !!KINDS[k].num; const bad = Object.entries(IDEAS).filter(([id, v]) => id !== k && !!v.num === num && !s.read[id] && !v.t(E)).map(([id]) => id);
-  if (bad.length < 2) return null;
-  let z = E.length * 31 + k.length * 7 + k.charCodeAt(0); const r = () => { const [v, n] = rand(z); z = n; return v; };
-  // ちがいが1本だけの、まぎらわしい考えから
-  const miss = (id) => E.filter((e) => !IDEAS[id].t([e])).length || 9; bad.sort((a, b) => miss(a) - miss(b) || (a < b ? -1 : 1));
-  const pool = bad.slice(0, 5); const a = pool.splice(Math.floor(r() * pool.length), 1)[0]; const b = pool.splice(Math.floor(r() * pool.length), 1)[0];
-  const out = [k, a, b]; for (let i = 2; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
-  return out;
+  const K = KINDS[k], num = !!K.num, same = Object.entries(IDEAS).filter(([id, v]) => id !== k && !!v.num === num && !s.read[id]);
+  if (same.filter(([, v]) => !v.t(E)).length < 2) return null;
+  let z = E.length * 31 + no.length * 101 + k.length * 7 + k.charCodeAt(0); const r = () => { const [v, n] = rand(z); z = n; return v; }; const pick = (l) => l.splice(Math.floor(r() * l.length), 1)[0];
+  const mix = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+  const n = Math.min(5, Math.max(4, ...E.map((e) => e.n))); const all = Array.from({ length: (1 << n) - 1 }, (_, i) => i + 1); const near = (x, y) => bits(x ^ y);
+  if (K.group) { const P = all.filter((p) => bits(p) > 1 && bits(p) < n); const c = pick(P); const out = [{ p: c, q: c, n, ok: true }]; const W = P.filter((p) => p !== c); for (let i = 0; i < 3; i++) { const p = pick(W); const Q = P.filter((q) => q !== p && near(p, q) <= 2); out.push({ p, q: pick(Q), n, ok: false }); } return mix(out); }
+  const alive = same.filter(([, v]) => v.t(E) && no.every((e) => !v.t([e]))).map(([, v]) => v), dead = same.filter(([, v]) => !v.t(E)).map(([, v]) => v);
+  const used = (p, d) => [...E, ...no].some((e) => e.p === p && e.n === n && e.d === d); let best = null;
+  for (const d of num ? mix([1, 2, 3]) : [undefined]) {
+    const hit = (l, p) => l.filter((v) => v.t([{ p, n, d, a: '' }])).length;
+    const yes = all.filter((p) => K.ok(p, n, d) && !used(p, d)).map((p) => ({ p, v: hit(alive, p) + r() * 0.5 })).sort((x, y) => y.v - x.v); if (!yes.length) continue; const c = yes[0].p;
+    const bad = all.filter((p) => !K.ok(p, n, d) && !used(p, d)).map((p) => ({ p, v: -3 * hit(alive, p) + hit(dead, p) * 0.5 - near(p, c) * 0.4 + r() * 0.8 })).sort((x, y) => y.v - x.v); if (bad.length < 3) continue;
+    const v = yes[0].v - (seenD(E, d) ? 0 : 0.6); if (!best || v > best.v) best = { v, l: [{ p: c, n, d, ok: true }, ...bad.slice(0, 3).map((x) => ({ p: x.p, n, d, ok: false }))] };
+  }
+  return best && mix(best.l);
 }
+const seenD = (E, d) => d === undefined || E.some((e) => e.d === d);
 // ヒント：いま読める字で決まる列を1つ。数字 → 古い字の順、のこりの少ない列から
 // いま、その列の字だけで決まるマスがある列の数（迷った時の目安。どの列かは言わない）
 export const readyLines = (s) => { const { st } = stoneOf(s.run.name), kn = knowsOf(s), c = Uint8Array.from(s.run.cells); let n = 0; for (const l of st.lines) if (st.clues[l.i] && forced(st, c, l.i, kn)?.length) n++; return n; };
@@ -78,17 +88,22 @@ export function findHint(s) {
   return { read: u[0] ?? null };
 }
 
-// 手：['open', 石] ['party', [獣…]] ['hit', 種類 1割る・2みがく, [マス…], 打った向き] ['guess', 字, 考え] ['hint'] ['again'] ['leave']
+// 手：['open', 石] ['party', [獣…]] ['hit', 種類 1割る・2みがく, [マス…], 打った向き] ['guess', 字, 選んだ並びの番号] ['hint'] ['again'] ['leave']
 export function act(s, a) {
   const [k] = a;
-  if (k === 'open') { if (!isOpen(s, a[1])) return s; return { ...s, run: start(s, a[1]), last: { k } }; }
+  if (k === 'open') { // 彫りかけが残っていれば、つづきから
+    if (!isOpen(s, a[1])) return s; const { [a[1]]: old, ...kept } = s.kept ?? {}; const run = old ?? start(s, a[1]); return { ...s, kept, run, seen: old ? s.seen : note(s, run, null).seen, last: { k, back: !!old } };
+  }
   if (k === 'guess') {
-    const c = choices(s, a[1]); if (!c || !c.includes(a[2])) return s;
-    if (a[2] === a[1]) return { ...s, read: { ...s.read, [a[1]]: true }, run: s.run && s.run.hint?.read === a[1] ? { ...s.run, hint: null } : s.run, last: { k, ok: true, g: a[1] } };
-    return { ...s, wrong: { ...s.wrong, [a[1]]: s.seen[a[1]].length }, last: { k, ok: false, g: a[1] } };
+    const c = choices(s, a[1])?.[a[2]]; if (!c) return s; const g = a[1];
+    if (!c.ok) return { ...s, no: { ...s.no, [g]: [...(s.no?.[g] ?? []), c] }, wrong: { ...s.wrong, [g]: s.seen[g].length }, last: { k, ok: false, g, c } };
+    const n = { ...s, read: { ...s.read, [g]: true }, run: s.run?.hint?.read === g ? { ...s.run, hint: null } : s.run }; const last = { k, ok: true, g, c, v: 1, waves: [], chain: 0 }; if (!s.run || s.run.over) return { ...n, last };
+    // 読めた字の列を、獣たちが一度に見る
+    const { st } = stoneOf(s.run.name); const cells = Uint8Array.from(s.run.cells), before = Uint8Array.from(cells); const rip = ripple(st, cells, [], partyOf(n), knowsOf(n), BEASTS, -1, st.lines.filter((l) => st.clues[l.i]?.k === g).map((l) => l.i));
+    return settle(n, { ...n.run, started: n.run.started || rip.chain > 0, best: Math.max(n.run.best, rip.chain) }, cells, before, { ...last, waves: rip.waves, chain: rip.chain });
   }
   const R = s.run; if (!R) return s;
-  if (k === 'leave') return { ...s, run: null, lastParty: R.party, last: { k } };
+  if (k === 'leave') return { ...s, run: null, kept: R.started && !R.over ? { ...s.kept, [R.name]: R } : s.kept, lastParty: R.party, last: { k } };
   if (k === 'again') return { ...s, run: start(s, R.name, R.party), last: { k } };
   if (R.over) return s;
   if (k === 'party') { if (R.started) return s; const have = beastsOf(s).filter((b) => b !== R.name); const p = [...new Set(a[1])].filter((b) => have.includes(b)).slice(0, SLOTS(R.name)); return { ...s, run: { ...R, party: p }, lastParty: p, last: { k } }; }
@@ -99,17 +114,22 @@ export function act(s, a) {
   for (const id of a[2]) { if (cells[id]) continue; if (T[id] === a[1]) { cells[id] = a[1]; ok.push(id); } else { cells[id] = T[id]; bad = id; break; } }
   if (!ok.length && bad < 0) return s;
   const rip = ok.length ? ripple(st, cells, ok, partyOf(s), knowsOf(s), BEASTS, a[3] ?? -1) : { waves: [], chain: 0 };
-  let run = { ...R, started: true, cells: Array.from(cells), hands: R.hands + 1, miss: R.miss + (bad >= 0 ? 1 : 0), best: Math.max(R.best, rip.chain) };
+  const miss = bad >= 0; const run = { ...R, started: true, hands: R.hands + 1 + (miss ? MISS : 0), miss: R.miss + (miss ? 1 : 0), best: Math.max(R.best, rip.chain) };
+  return settle(s, run, cells, before, { k, v: a[1], ok, bad, waves: rip.waves, chain: rip.chain });
+}
+// 手の後始末：彫り終えたか・石がとじたか・証拠
+function settle(s, run0, cells, before, part) {
+  const { st, T } = stoneOf(run0.name); let run = { ...run0, cells: Array.from(cells) };
   if (run.hint?.cells?.every((id) => cells[id])) run.hint = null;
-  const last = { k, v: a[1], ok, bad, waves: rip.waves, chain: rip.chain, clear: false, shut: false, rest: [] };
-  let n = { ...s, total: s.total + rip.chain, max: Math.max(s.max, rip.chain) };
+  const last = { ok: [], bad: -1, clear: false, shut: false, rest: [], ...part };
+  let n = { ...s, total: s.total + part.chain, max: Math.max(s.max, part.chain) };
   if (cleared(st, cells, T)) {
     last.clear = true; for (let i = 0; i < cells.length; i++) if (!cells[i]) { cells[i] = 2; last.rest.push(i); }
-    const old = s.done[R.name]; const gold = !!old?.gold || run.hands <= goldOf(R.name); last.gold = gold && !old?.gold; last.first = !old;
+    const old = s.done[run.name]; const gold = !!old?.gold || run.hands <= goldOf(run.name); last.gold = gold && !old?.gold; last.first = !old;
     run = { ...run, cells: Array.from(cells), over: true, clear: true };
-    n = { ...n, lastParty: run.party, done: { ...s.done, [R.name]: { hands: Math.min(old?.hands ?? 1e9, run.hands), chain: Math.max(old?.chain ?? 0, run.best), gold } } };
+    n = { ...n, lastParty: run.party, done: { ...s.done, [run.name]: { hands: Math.min(old?.hands ?? 1e9, run.hands), chain: Math.max(old?.chain ?? 0, run.best), gold } } };
   } else if (run.miss >= LIVES) { last.shut = true; run = { ...run, over: true, clear: false }; }
-  const e = note(s, run, before); last.found = e.add;
+  const e = note(n, run, before); last.found = e.add; last.same = e.same;
   return { ...n, seen: e.seen, run, last };
 }
 // 読める字で決まる、つぎの一手（ヒントの元・確かめのボット）。plain なら連鎖を見ずに始めの1つ

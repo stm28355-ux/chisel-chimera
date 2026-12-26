@@ -31,9 +31,11 @@ export function prepare(def) {
   const clues = lines.map((l) => def.clues[l.i] ?? null);
   const order = lines.map((l) => (clues[l.i]?.s ? [...l.cells].reverse() : l.cells)); // 読む順
   const groups = [0, 1, 2].map((a) => lines.filter((l) => l.axis === a && clues[l.i]?.k === 'futago').map((l) => l.i));
-  return { ...def, size: at.length, lines, at, clues, order, groups };
+  // 0 の列は考える所がないので、石を台に置いた時にくずれる（keep の石＝始めの2つは、自分で割って覚える）
+  const zero = def.keep ? [] : [...new Set(lines.filter((l) => clues[l.i]?.k === 'n' && clues[l.i].d === 0).flatMap((l) => l.cells))];
+  return { ...def, size: at.length, lines, at, clues, order, groups, zero };
 }
-export const fresh = (st) => { const s = new Uint8Array(st.size); for (const id of st.peek ?? []) s[id] = 2; return s; };
+export const fresh = (st) => { const s = new Uint8Array(st.size); for (const id of st.peek ?? []) s[id] = 2; for (const id of st.zero ?? []) s[id] = 1; return s; };
 // 列の今：体の印・石の印・まだの数
 export function look(st, s, i) {
   let body = 0, junk = 0, open = 0; const o = st.order[i];

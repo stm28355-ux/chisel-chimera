@@ -1,15 +1,15 @@
 // 一手と、獣の連鎖（ひびき）。純粋な関数。
-import { forced } from './stone.js';
+import { forced, fresh } from './stone.js';
 import { BEASTS } from './beasts.js';
 
 // s を書きかえながら、started（いま変わったマスの番号）から連鎖を広げる。
 // party：[{ id, gold }]。knows：読める字か。返す物：波の並び [{ i 列, beast, cells:[{id,v}] }]
-export function ripple(st, s, started, party, knows, table = BEASTS, axis = -1) {
+export function ripple(st, s, started, party, knows, table = BEASTS, axis = -1, lines = null) { // lines：字が読めた時など、マスでなく列から始める
   const size = started.length;
-  const waves = []; let front = started.map((id) => ({ id, by: s[id] })); let chain = started.length; let wave = 0;
+  const waves = []; let front = started.map((id) => ({ id, by: s[id] })); let chain = started.length; let wave = 0; if (lines) front = [{ id: -1 }];
   while (front.length && party.length) {
     const seen = new Map(); wave++;
-    for (const f of front) for (const li of st.at[f.id]) { if (!st.clues[li]) continue; if (!seen.has(li)) seen.set(li, f.by); else if (seen.get(li) !== f.by) seen.set(li, 3); }
+    if (lines && wave === 1) for (const li of lines) seen.set(li, 3); else for (const f of front) for (const li of st.at[f.id]) { if (!st.clues[li]) continue; if (!seen.has(li)) seen.set(li, f.by); else if (seen.get(li) !== f.by) seen.set(li, 3); }
     const next = []; const acts = [];
     for (const [li, by] of seen) {
       const c = st.clues[li]; if (!knows(c.k)) continue;
@@ -45,7 +45,7 @@ export function apply(st, s, stroke, party, knows, table) { for (const id of str
 export function cleared(st, s, T) { for (let i = 0; i < s.length; i++) if (!s[i] && T[i] === 1) return false; return true; }
 // 上手な人：毎回、いちばん長くつながる一手。まっすぐな人（rand を渡す）：決まる所からてきとうに
 export function play(st, T, party, knows, { rand = null, start = null, table } = {}) {
-  const s = start ? Uint8Array.from(start) : (() => { const a = new Uint8Array(st.size); for (const id of st.peek ?? []) a[id] = 2; return a; })();
+  const s = start ? Uint8Array.from(start) : fresh(st);
   let hands = 0, best = 0; const log = []; let auto = 0;
   while (!cleared(st, s, T) && hands < 400) {
     const S = strokes(st, s, knows); if (!S.length) return { hands, best, stuck: true, s, log, auto };

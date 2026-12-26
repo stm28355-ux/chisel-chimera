@@ -37,7 +37,7 @@ export function playThrough(seed = 1, maxStones = 21, who = 'まっすぐな人'
       s = tries ? act(s, ['again']) : act(s, ['open', name]); const p = P.crew(s, r, tries); if (p.join() !== s.run.party.join()) { s = act(s, ['party', p]); add('獣を選ぶ'); } tries++; let g = 0;
       while (!s.run.over && g++ < 400) {
         const un = P.blind ? null : Object.keys(KINDS).find((q) => q !== 'n' && !s.read[q] && stoneOf(name).st.clues.some((c) => c?.k === q) && choices(s, q)); const free = P.late && un ? some(s, r) : null;
-        if (un && !free) { const c = choices(s, un); const wrongFirst = who === 'はじめての人' && !s.wrong[un]; s = act(s, ['guess', un, wrongFirst ? c.find((x) => x !== un) : un]); add('字を見抜く'); continue; }
+        if (un && !free) { const c = choices(s, un); const wrongFirst = who === 'はじめての人' && !s.wrong[un]; s = act(s, ['guess', un, c.findIndex((x) => x.ok !== wrongFirst)]); add('字を見抜く'); continue; }
         if (P.hint && !s.run.hint) { const o = s; s = act(s, ['hint']); if (s === o) break; add('ヒント'); }
         const h = P.move(s, r); if (!h) break; add(P.blind ? 'てきとう' : why(s, h)); turns++; segs[k].turns++; s = act(s, ['hit', h.v, h.cells, h.axis]);
       }

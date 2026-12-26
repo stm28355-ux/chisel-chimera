@@ -1,2 +1,2 @@
 // tools/par.mjs が書く（手で直さない）：金になる手数
-export const PAR = {"piyo":15,"kame":8,"toguro":17,"tsugai":14,"kaba":21,"rakuda":13,"chou":9,"ishikui":11,"kubi":7,"zou":23,"ido":5,"futago":15,"usagi":10,"sasori":7,"lion":13,"koumori":10,"jackal":10,"tako":7,"mimi":10,"gurifu":14,"kimera":23};
+export const PAR = {"piyo":27,"kame":8,"toguro":12,"tsugai":8,"kaba":10,"rakuda":14,"chou":8,"ishikui":6,"kubi":5,"zou":20,"ido":6,"futago":11,"usagi":3,"sasori":6,"lion":11,"koumori":7,"jackal":8,"tako":4,"mimi":11,"gurifu":9,"kimera":21};

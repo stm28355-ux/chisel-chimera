@@ -14,6 +14,7 @@ export async function survey(names = ORDER, max = 400) { const jobs = []; for (c
 if (process.argv[1] === fileURLToPath(import.meta.url)) if (!worker(job)) {
   const by = await survey(); const P = {}; const use = {}, seen = {};
   for (const n of ORDER) { const M = by[n], L = M.filter((x) => !x.gold), Q = M.filter((x) => x.gold); P[n] = Math.max(M[Math.floor(M.length / 4)].h + (n === 'piyo' ? 0 : 1), L[Math.min(L.length - 1, Math.floor(L.length * 0.04))].h); console.log(n.padEnd(8), `金 ${P[n]}`, `一番 ${L[0].h}（${L[0].p.join('+') || 'なし'}・つながり ${L[0].c}）`, `真ん中 ${L[Math.floor(L.length / 2)].h}（金の組 ${Q[0].h}・${Q[Math.floor(Q.length / 2)].h}）`, `最悪 ${L.at(-1).h}`, L.some((x) => x.stuck) ? '× 止まる' : ''); const k = Math.max(1, Math.round(L.length * 0.05)); if (L.length > 5) { for (const x of L.slice(0, k)) for (const b of x.p) use[b] = (use[b] ?? 0) + 1 / k; for (const b of new Set(L.flatMap((x) => x.p))) seen[b] = (seen[b] ?? 0) + 1; } }
+  P.piyo = STONES.piyo.dim.reduce((a, b) => a * b); // 始めの石：1マスずつでも、まちがえなければ金
   console.log('上位5%の組に入る割合：' + Object.keys(seen).sort((a, b) => (use[b] ?? 0) / seen[b] - (use[a] ?? 0) / seen[a]).map((b) => `${b} ${((use[b] ?? 0) / seen[b]).toFixed(2)}`).join('、'));
   writeFileSync(new URL('../src/core/par.js', import.meta.url), `// tools/par.mjs が書く（手で直さない）：金になる手数\nexport const PAR = ${JSON.stringify(P)};\n`);
 }

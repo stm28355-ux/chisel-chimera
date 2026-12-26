@@ -8,7 +8,7 @@ import { voxels } from '../src/core/shapes.js';
 import { KINDS, digitOf, fits } from '../src/core/clues.js';
 import { linesOf, prepare, fresh, solve, truth, look } from '../src/core/stone.js';
 import { IDEAS } from '../src/core/ideas.js';
-import { play } from '../src/core/ripple.js';
+import { play, ripple, strokes, apply, cleared } from '../src/core/ripple.js';
 import { INTRO, ORDER, glyphsBefore, beastsBefore, SLOTS, sideOf, CORE } from '../src/core/world.js';
 
 const rng = (seed) => { let s = seed; return () => { const [v, n] = rand(s); s = n; return v; }; };
@@ -55,7 +55,7 @@ function make(name, seed) {
     if (!put(G, nG)) return null;
   }
   for (let i = 0; i < nOld; i++) put(olds[Math.floor(r() * olds.length)], 1);
-  const build = () => prepare({ ...v, clues: cl, peek });
+  const build = () => prepare({ ...v, keep: name === 'piyo' || name === 'kame', clues: cl, peek });
   let st = build(); let res = solve(st, fresh(st), () => true);
   for (let g = 0; g < 60 && !res.done; g++) { // 解けなければ、決まらない所の古い字を数字へ戻す
     const bad = lines.filter((l) => cl[l.i].k !== 'n' && l.cells.some((id) => !res.s[id])); if (!bad.length) return null;
@@ -92,11 +92,20 @@ function make(name, seed) {
   let q = 0; if (G) { q += Math.min(out.need, 0.45) * 40 - Math.abs(out.ev - 4) * 1.5 - (out.fit.length - 1) * 5; if (out.need < 0.12) q -= 30; if (out.ev < 2) q -= 30; }
   const zero = Object.values(cl).filter((c) => c.k === 'n' && c.d === 0).length; out.zero = zero; if (k !== 0) q -= (zero / have) * 60; const kinds = Object.keys(out.mix).length; q += kinds * 1.5 - (out.min < 2 ? 4 : 0) - have / lines.length * 20 + out.rounds * 1.2; out.q = q; return out;
 }
-// 獣の組をいくつか試し、1〜3手で終わってしまう石を下げる
+// 人の通し：字 G は、証拠が3つそろうか行きづまったら読む（読めた字の列から、手数なしでつながる）。返す物：手数
+export function flow(st, T, party, G, r) {
+  const s = fresh(st); let know = (k) => k !== G, h = 0, gone = !G;
+  while (!cleared(st, s, T) && h < 200) {
+    const L = strokes(st, s, know); if (!gone && (!L.length || evidence(st, s, G).length >= 3)) { gone = true; know = () => true; ripple(st, s, [], party, know, undefined, -1, st.lines.filter((l) => st.clues[l.i]?.k === G).map((l) => l.i)); continue; } if (!L.length) return 200;
+    apply(st, s, L[Math.floor(r() * L.length)], party, know); h++;
+  }
+  return h;
+}
+// 獣の組をいくつか試し、すぐ終わってしまう石を下げる
 function crews(o) {
-  const k = o.name === CORE ? 4 : sideOf(o.name); if (k < 1) return o; const st = prepare({ ...voxels(o.name), clues: Object.fromEntries(Object.entries(o.clues).filter(([, c]) => c)), peek: [] }); const T = truth(st); const bs = beastsBefore(o.name); const r = rng(77); const H = [];
-  for (let i = 0; i < 24; i++) { const p = shuffle(bs, r).slice(0, SLOTS(o.name)).map((id) => ({ id })); H.push(play(st, T, p, () => true).hands); } H.sort((a, b) => a - b);
-  const want = [0, 14, 15, 14, 34][k] * (o.name === 'mimi' ? 0.7 : 1); o.crew = [H[0], H[2], H[12]]; o.q -= Math.max(0, 6 - H[0]) * 5 + Math.max(0, 8 - H[2]) * 3 + Math.max(0, want - H[12]) * 1.6; return o;
+  const k = o.name === CORE ? 4 : sideOf(o.name); if (o.name === 'piyo' || o.name === 'kame') return o; const st = prepare({ ...voxels(o.name), clues: Object.fromEntries(Object.entries(o.clues).filter(([, c]) => c)), peek: [] }); const T = truth(st); const bs = beastsBefore(o.name); const r = rng(77); const H = [];
+  for (let i = 0; i < 32; i++) { const p = shuffle(bs, r).slice(0, SLOTS(o.name)).map((id) => ({ id })); H.push(flow(st, T, p, INTRO[o.name], r)); } H.sort((a, b) => a - b);
+  const want = [12, 16, 18, 18, 36][k]; o.crew = [H[0], H[4], H[16]]; o.q -= Math.max(0, 6 - H[0]) * 4 + Math.max(0, want * 0.6 - H[4]) * 3 + Math.max(0, want - H[16]) * 2; return o;
 }
 const job = ({ name, seeds }) => seeds.map((s) => make(name, s)).filter(Boolean).sort((a, b) => b.q - a.q).slice(0, 14).map(crews).sort((a, b) => b.q - a.q)[0] ?? null;
 if (process.argv[1] === fileURLToPath(import.meta.url) || !process.argv[1]) if (!worker(job)) {
@@ -110,6 +119,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url) || !process.argv[1]) if (
     old[n] = { dim: o.dim, clues: o.clues };
     console.log(n.padEnd(9), o.dim.join('x'), `字 ${o.have}/${linesOf(o.dim).lines.length}`, `手 ${o.hands}/${o.loose}`, `せまい所 ${o.min}`, `回 ${o.rounds}`, INTRO[n] ? `新 ${INTRO[n]} ${o.gl}本 証拠${o.ev} 要る${(o.need * 100).toFixed(0)}% 合う考え ${o.fit.join(',')}` : '', `組 ${o.crew ?? ''} 0が${o.zero}`, JSON.stringify(o.mix)); }
   const enc = (c) => `${c.k}${c.d ?? ''}${c.s ? '!' : ''}`;
-  const txt = ORDER.filter((n) => old[n]).map((n) => `  ${n}: { dim: [${old[n].dim}], c: '${Object.entries(old[n].clues).map(([i, c]) => `${i}=${enc(c)}`).join(' ')}' },`).join('\n');
-  writeFileSync(file, `// tools/gen.mjs が書く（手で直さない）。列の番号=字。! は大きい番号の側から読む字\nimport { voxels } from './shapes.js';\nconst R = {\n${txt}\n};\nconst dec = (s) => Object.fromEntries(s.split(' ').map((x) => { const [, i, k, d, r] = /^(\\d+)=([a-z]+?)(\\d*)(!?)$/.exec(x); const c = { k }; if (d) c.d = Number(d); if (r) c.s = 1; return [i, c]; }));\nexport const STONES = Object.fromEntries(Object.entries(R).map(([n, o]) => [n, { name: n, ...voxels(n), clues: dec(o.c) }]));\n`);
+  const txt = ORDER.filter((n) => old[n]).map((n) => `  ${n}: {${n === 'piyo' || n === 'kame' ? ' keep: 1,' : ''} dim: [${old[n].dim}], c: '${Object.entries(old[n].clues).map(([i, c]) => `${i}=${enc(c)}`).join(' ')}' },`).join('\n');
+  writeFileSync(file, `// tools/gen.mjs が書く（手で直さない）。列の番号=字。! は大きい番号の側から読む字\nimport { voxels } from './shapes.js';\nconst R = {\n${txt}\n};\nconst dec = (s) => Object.fromEntries(s.split(' ').map((x) => { const [, i, k, d, r] = /^(\\d+)=([a-z]+?)(\\d*)(!?)$/.exec(x); const c = { k }; if (d) c.d = Number(d); if (r) c.s = 1; return [i, c]; }));\nexport const STONES = Object.fromEntries(Object.entries(R).map(([n, o]) => [n, { name: n, keep: o.keep, ...voxels(n), clues: dec(o.c) }]));\n`);
 }

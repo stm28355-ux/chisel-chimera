@@ -14,7 +14,7 @@ export function read(run) {
   const s = rebuild(run, { start: newGame, step: act }, (before, x, after) => {
     const k = x[0] === 'hit' ? (x[1] === 1 ? '割る' : 'みがく') : { open: '石を選ぶ', party: '獣を選ぶ', guess: '言い当て', hint: 'ヒント', again: 'もう一度', leave: '地図へ' }[x[0]]; used[k] = (used[k] ?? 0) + 1; mem = watch(mem, before, x); steps.push([x, after]);
     if (x[0] === 'hit' && after.run?.over && !before.run.over) stones.push({ name: after.run.name, clear: after.run.clear, hands: after.run.hands, miss: after.run.miss, best: after.run.best, hints: after.run.hints, party: after.run.party, gold: !!after.done[after.run.name]?.gold });
-    if (x[0] === 'guess') guesses.push(`${GLYPH[x[1]]}→${mean(x[2])} ${after.last.ok ? '○' : '×'}`);
+    if (x[0] === 'guess') guesses.push(`${GLYPH[x[1]]} ${after.last.ok ? '○' : '×'}`);
   });
   return { s, used, steps, stones, guesses, never: unused(mem), same: run.end === null || run.end === digest(s) };
 }

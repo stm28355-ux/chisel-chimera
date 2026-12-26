@@ -7,7 +7,7 @@ export const isFrame = (k) => FRAME.includes(k);
 export const BEASTS = {
   piyo: { on: () => true, max: 1, gold: 2 },
   kame: { on: (l, c) => c.d === 1 || c.d === 2, max: 4, gold: 5 },
-  toguro: { on: (l, c, x) => l.axis === x.axis, max: 3, gold: 4 },
+  toguro: { on: (l, c, x) => l.axis === x.axis, max: 4, gold: 5 },
   tsugai: { on: (l, c, x) => x.size === 2, max: 3, gold: 4 },
   kaba: { on: (l, c, x) => x.size >= 3, max: 2, gold: 3 },
   rakuda: { on: (l) => l.edge, max: 5, gold: 6 },
